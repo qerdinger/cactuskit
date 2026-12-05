@@ -14,6 +14,7 @@ from .cactuskit import (
 	CactusResponse,
 	HttpStatus,
 	cactuize,
+	cactuize_controller,
 	make_res,
 )
 
@@ -24,5 +25,29 @@ __all__ = [
 	"CactusResponse",
 	"HttpStatus",
 	"cactuize",
+	"cactuize_controller",
 	"make_res",
+]
+
+from .spec import (  # noqa: E402
+	Binding,
+	Network,
+	Optimize,
+	Resources,
+	cli,
+	cron,
+	function,
+	graphql,
+	grpc,
+	http,
+	kafka,
+	queue,
+	response,
+	scoped,
+	webhook,
+)
+
+__all__ += [
+	"Binding", "Network", "Optimize", "Resources", "cli", "cron", "function",
+	"graphql", "grpc", "http", "kafka", "queue", "response", "scoped", "webhook",
 ]

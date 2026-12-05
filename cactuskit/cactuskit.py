@@ -15,6 +15,8 @@ import sys
 import json
 from typing import Union, Dict
 
+from .spec import Binding, Network, Optimize, Resources, http
+
 # Constants
 DELIMITER = ";"
 SIZE_TYPE = int
@@ -102,15 +104,55 @@ def make_res(payload: PAYLOAD_TYPE,
     return CactusResponse(payload, status_code)
 
 # Function decorator (known as cactuize)
+def _ref(x) -> str:
+    """Reference to another function: a callable or its name."""
+    return x if isinstance(x, str) else getattr(x, "__qualname__", str(x))
+
+
+def _refs(xs) -> list:
+    return [_ref(x) for x in (xs or [])]
+
+
+def _network(n):
+    if n is None:
+        return None
+    if isinstance(n, Network):
+        return {"mode": n.mode, "functions": list(n.functions), "hosts": list(n.hosts)}
+    return {"mode": Network(n).mode, "functions": [], "hosts": []}
+
+
 def cactuize(
     protocol=ApiProtocol.HTTP,
     method=ApiMethod.GET,
     auth=None,
     middleware=None,
-    args_mtable=None):
+    args_mtable=None,
+    *,
+    entries=None,
+    exits=None,
+    on_error=None,
+    pre=None,
+    post=None,
+    middlewares=None,
+    then=None,
+    resources: Resources = None,
+    concurrency=None,
+    warm=None,
+    isolation=None,
+    network=None,
+    optimize: Optimize = None,
+    debug=None,
+    env=None,
+    secrets=None,
+    labels=None,
+    id=None,
+    renamed_from=None):
     """
     Declares a function as a Cactus entrypoint.
     Metadata is attached to the exported callable (wrapper).
+
+    ``protocol``/``method`` remain as sugar for a single HTTP entry; pass
+    ``entries=[...]`` (see ``cactuskit.spec``) to declare several entry points.
     """
     def decorator(func):
         sig = inspect.signature(func)
@@ -168,13 +210,65 @@ def cactuize(
 
         wrapper._is_declared = True
 
+        entry_list = list(entries) if entries else [http(method.name)]
         wrapper._cactus = {
             "protocol": protocol,
             "method": method,
             "auth": auth is not None,
             "middleware": middleware is not None,
+            "spec": {
+                "entries": [b.to_dict() for b in entry_list],
+                "exits": [b.to_dict() for b in (exits or [])],
+                "on_error": [b.to_dict() for b in (on_error or [])],
+                "pre": _refs(pre),
+                "post": _refs(post),
+                "middlewares": _refs(middlewares),
+                "then": _refs(then),
+                "resources": resources.to_dict() if resources else None,
+                "concurrency": concurrency,
+                "warm": warm,
+                "isolation": isolation,
+                "network": _network(network),
+                "optimize": optimize.to_dict() if optimize else None,
+                "debug": debug,
+                "env": dict(env) if env else None,
+                "secrets": list(secrets) if secrets else None,
+                "labels": dict(labels) if labels else None,
+                "id": id,
+                "renamed_from": renamed_from,
+            },
         }
 
         return wrapper
+
+    return decorator
+
+
+def cactuize_controller(
+    prefix=None,
+    *,
+    middlewares=None,
+    pre=None,
+    resources: Resources = None,
+    isolation=None,
+    network=None,
+    optimize: Optimize = None):
+    """
+    Declares a class as a controller: the class name is the controller and each
+    ``@cactuize`` method is a function of the tree. Values set here are defaults
+    inherited by every method (a method's own value wins).
+    """
+    def decorator(cls):
+        cls._cactus_controller = {
+            "name": cls.__name__,
+            "prefix": prefix if prefix is not None else cls.__name__.lower(),
+            "middlewares": _refs(middlewares),
+            "pre": _refs(pre),
+            "resources": resources.to_dict() if resources else None,
+            "isolation": isolation,
+            "network": _network(network),
+            "optimize": optimize.to_dict() if optimize else None,
+        }
+        return cls
 
     return decorator
