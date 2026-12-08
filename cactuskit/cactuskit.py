@@ -16,6 +16,7 @@ import json
 from typing import Union, Dict
 
 from .spec import Binding, Network, Optimize, Resources, http
+from .web import Request, Response
 
 # Constants
 DELIMITER = ";"
@@ -46,6 +47,12 @@ class ApiProtocol(Enum):
 class ApiMethod(Enum):
     GET = 0
     POST = 1
+    PUT = 2
+    PATCH = 3
+    DELETE = 4
+    HEAD = 5
+    OPTIONS = 6
+    ANY = 7
 
 # Response Object
 class CactusResponse:
@@ -121,9 +128,15 @@ def _network(n):
     return {"mode": Network(n).mode, "functions": [], "hosts": []}
 
 
+def _takes_request(sig) -> bool:
+    def label(a):
+        return a if isinstance(a, str) else getattr(a, "__name__", "")
+    return any(label(p.annotation).split(".")[-1] == "Request" for p in sig.parameters.values())
+
+
 def cactuize(
     protocol=ApiProtocol.HTTP,
-    method=ApiMethod.GET,
+    method=None,
     auth=None,
     middleware=None,
     args_mtable=None,
@@ -156,6 +169,8 @@ def cactuize(
     """
     def decorator(func):
         sig = inspect.signature(func)
+        raw = _takes_request(sig)
+        verb = method or (ApiMethod.ANY if raw else ApiMethod.GET)
         has_var_keyword = any(
             param.kind == inspect.Parameter.VAR_KEYWORD
             for param in sig.parameters.values()
@@ -195,6 +210,9 @@ def cactuize(
                     "error": str(e)
                 }, HttpStatus.HTTP_CUSTOM(500))
 
+            if isinstance(result, Response):
+                return result
+
             if isinstance(result, PAYLOAD_TYPE):
                 return make_res(result)
 
@@ -210,10 +228,18 @@ def cactuize(
 
         wrapper._is_declared = True
 
-        entry_list = list(entries) if entries else [http(method.name)]
+        if entries:
+            entry_list = list(entries)
+        else:
+            entry_list = [http(verb.name, "/{path...}" if raw else "/")]
+        if raw:
+            entry_list = [
+                Binding(b.kind, {**b.params, "request": "raw"}) if b.kind == "http" else b
+                for b in entry_list
+            ]
         wrapper._cactus = {
             "protocol": protocol,
-            "method": method,
+            "method": verb,
             "auth": auth is not None,
             "middleware": middleware is not None,
             "spec": {

@@ -51,3 +51,7 @@ __all__ += [
 	"Binding", "Network", "Optimize", "Resources", "cli", "cron", "function",
 	"graphql", "grpc", "http", "kafka", "queue", "response", "scoped", "webhook",
 ]
+
+from .web import Request, Response  # noqa: E402
+
+__all__ += ["Request", "Response"]

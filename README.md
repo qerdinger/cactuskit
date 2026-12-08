@@ -58,6 +58,30 @@ Notes:
 - Handler functions may return a plain payload (`dict` or `str`) or a tuple `(HttpStatus, payload)`.
 - If `auth` is provided to `cactuize`, it should be a callable returning truthy when authorized.
 
+## HTTP requests and responses
+
+A function with a parameter annotated `Request` receives the request itself. Unless you say
+otherwise it serves every method and every path below its name (`/web`, `/web/items/7`).
+
+```python
+from cactuskit import ApiMethod, Request, Response, cactuize, http
+
+@cactuize()
+def web(request: Request):
+    if request.method == "PUT":
+        return Response({"received": len(request.body)}, status=201)
+    return Response(f"{request.method} {request.path} {request.query}")
+
+@cactuize(entries=[http("GET", "/{name...}")])
+def files(request: Request):
+    return Response(request.path_params["name"])
+```
+
+`Request` has `method`, `path`, `query`, `query_string`, `headers` (lower-case names), `body`,
+`path_params`, `text()` and `json()`. `Response(body, status, headers)` sends `str` as text,
+`dict` and `list` as JSON and `bytes` as is. Bodies are not streamed, and the platform does not
+forward `Set-Cookie`. Needs a Cactus platform with HTTP entry support.
+
 ## API Reference (short)
 
 - `cactuize(protocol=ApiProtocol, method=ApiMethod, auth=None, middleware=None, args_mtable=None)`
