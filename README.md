@@ -4,6 +4,11 @@ Lightweight Python SDK for declaring small API handlers and producing consistent
 
 See package metadata in `pyproject.toml`.
 
+## Part of Cactus
+
+CactusKIT is the Python SDK of the [Cactus platform](https://github.com/cactus-platform/cactus),
+which turns `@cactuize` functions into container images and runs them on Kubernetes.
+
 ## Quick links
 
 - Source: https://github.com/qerdinger/cactuskit
@@ -95,13 +100,14 @@ forward `Set-Cookie`. Needs a Cactus platform with HTTP entry support.
 
 ## Development
 
-- Create a virtualenv and install dev dependencies (if any).
-
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -e . pytest
+pytest
 ```
+
+Tests are in `tests/`.
 
 ## Contributing
 
@@ -109,4 +115,4 @@ Contributions welcome. Open issues or pull requests and include tests for new be
 
 ## License
 
-MIT : see [LICENSE](https://raw.githubusercontent.com/qerdinger/cactuskit/refs/heads/main/LICENSE).
+[MIT](LICENSE)
