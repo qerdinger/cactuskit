@@ -42,6 +42,9 @@ Two formats connect a language to the platform:
 - **Output**: any JSON value is a 200. The language's natural response type sets another status.
 - **Raw HTTP**: a handler may take the request itself (method, path, query, headers, body bytes,
   path parameters) and choose status, headers and body.
+- **In parts**: a response can be sent while the handler still writes it. Each language uses what is
+  natural to it: an iterator, a `ReadableStream`, a flush. An event stream (`text/event-stream`) of
+  values has a helper: text is sent as it is, anything else as JSON.
 - **Async** handlers are awaited, in languages that have them. An instance serves one call at a time.
 - **Errors**: a thrown error is a 500 with a generic message. Details only appear in debug mode.
 - **Logs**: whatever is printed is a log line of the current call and never corrupts a reply.
@@ -91,6 +94,18 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 - The ready line follows once the function is loaded. `{"ping": true}` is answered with it again.
 - `http.header` and `http.body` are only sent to raw handlers. A response whose headers and body the
   function chose carries `"http": {"header": {...}, "body": "base64"}` instead of a payload.
+- A handler that writes in parts is only sent in parts when the event has `"stream": true`. Its status
+  and headers come first, then the parts, then the usual line, without a payload. An error in that last
+  line means that the response is not complete. Without `stream` in the event, the shim collects the
+  parts and answers as usual.
+
+  ```
+  <- {"id": "1", "stream": {"status": 200, "header": {...}}}
+  <- {"id": "1", "chunk": "text"}         or {"id": "1", "chunk64": "base64"}, 1 MiB at most
+  <- {"id": "1", "status": 200, "payload": null, "error": null, "handler_ms": 1.2}
+  ```
+
+- `max_response` in an event is the largest response, in bytes, that is not sent in parts.
 - An error is `{"code", "message", "stack"}`, with the stack in debug mode only.
 - After a call's last log line and before its reply, the shim writes `\x1fcactus-done <id>` to
   standard error.

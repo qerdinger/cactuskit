@@ -186,6 +186,35 @@ available in Go yet. `isolation` is accepted and has no effect yet.
 | `GO008` | two functions have the same name, ignoring case | rename one |
 | `GO009` | unknown or invalid option | check the table above |
 
+## Sending events and other streams
+
+A raw handler that flushes is sent in parts, as with any Go server. Browsers read an event stream
+(Server-Sent Events) with `EventSource`.
+
+```go
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
+//cactus:function timeout=15m
+func Progress(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	for percent := 0; percent <= 100; percent += 10 {
+		fmt.Fprintf(w, "event: progress\ndata: {\"percent\":%d}\n\n", percent)
+		w.(http.Flusher).Flush()
+		time.Sleep(time.Second)
+	}
+}
+```
+
+The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
+instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
+the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
 ## Calling other functions
 
 ```go

@@ -222,6 +222,33 @@ Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, 
 | `PY005` | an option's value cannot be read | write it as a literal |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
 
+## Sending events and other streams
+
+A function that yields sends an event stream (Server-Sent Events), which browsers read with
+`EventSource`. Every value is one event: text as it is, anything else as JSON.
+
+```python
+import time
+from cactuskit import Resources, Response, ServerEvent, cactuize
+
+@cactuize(resources=Resources(timeout="15m"))
+def progress(job: str):
+    for percent in range(0, 101, 10):
+        yield ServerEvent({"job": job, "percent": percent}, event="progress", id=str(percent))
+        time.sleep(1)
+
+@cactuize()
+def export():
+    rows = (f"{n},{n * n}\n" for n in range(1000))
+    return Response(rows, headers={"content-type": "text/csv"})
+```
+
+`async def` works too. The status is sent before the first value, so check the input before you yield.
+
+The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
+instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
+the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
 ## Calling other functions
 
 ```python

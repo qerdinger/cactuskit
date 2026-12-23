@@ -225,6 +225,32 @@ Controllers, default exports, CommonJS declarations, streaming, Bun and Deno are
 | `JS013` | `import` in a project of type `commonjs` | `"type": "module"` |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
 
+## Sending events and other streams
+
+`events` sends an event stream (Server-Sent Events) of what an iterator yields, which browsers read
+with `EventSource`. Every value is one event: text as it is, anything else as JSON.
+
+```ts
+import { cactuize, events, ServerEvent } from "cactuskit";
+import { setTimeout as wait } from "node:timers/promises";
+
+async function* percents(job: string) {
+  for (let percent = 0; percent <= 100; percent += 10) {
+    yield new ServerEvent({ job, percent }, { event: "progress", id: String(percent) });
+    await wait(1000);
+  }
+}
+
+export const progress = cactuize({ timeout: "15m" }, ({ job }: { job: string }) => events(percents(job)));
+```
+
+A `Response` with a `ReadableStream` is sent in parts when its content type is `text/event-stream` or
+`application/x-ndjson`, or when it has the header `X-Accel-Buffering: no`. Any other is sent at once.
+
+The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
+instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
+the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
 ## Calling other functions
 
 ```ts
