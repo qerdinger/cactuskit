@@ -188,6 +188,22 @@ available in Go yet. `isolation` is accepted and has no effect yet.
 ## Calling other functions
 
 ```go
+package reports
+
+import (
+	"context"
+
+	cactuskit "github.com/qerdinger/cactuskit/go"
+)
+
+type Text struct {
+	Text string `json:"text"`
+}
+
+type Counts struct {
+	Words int `json:"words"`
+}
+
 //cactus:function network=cactus
 func Report(ctx context.Context, in Text) (Counts, error) {
 	var out Counts
@@ -205,7 +221,24 @@ the caller in its `visibility`. If it is in another project, the caller also nee
 Marks for other projects, one per line. A value may contain spaces.
 
 ```go
+package texts
+
+import (
+	"context"
+	"strings"
+)
+
+type Text struct {
+	Text string `json:"text"`
+}
+
+type Counts struct {
+	Words int `json:"words"`
+}
+
 //cactus:function
 //cactus:attribute example.v1.title=Counts words
-func Count(ctx context.Context, in Text) (Counts, error)
+func Count(ctx context.Context, in Text) (Counts, error) {
+	return Counts{Words: len(strings.Fields(in.Text))}, nil
+}
 ```
