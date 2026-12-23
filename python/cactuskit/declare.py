@@ -5,7 +5,7 @@ import warnings
 from enum import Enum
 from functools import wraps
 
-from .entries import Binding, http
+from .entries import Binding, http, websocket
 from .middleware import check_auth_signature, declared, flatten, require_shim
 from .result import HttpStatus, make_res, to_response, unauthorized
 from .settings import Network, Optimize, Resources
@@ -44,12 +44,12 @@ def _ref(x) -> str:
 
 # Accepted, recorded, and not acted on by the platform yet.
 _RESERVED = ("exits", "on_error", "pre", "post", "then", "isolation", "optimize", "debug", "env",
-             "secrets", "websocket")
+             "secrets")
 
 
 def _warn_reserved(entries=None, network=None, **options):
     unused = [k for k in _RESERVED if options.get(k)]
-    unused += [f"{b.kind} entries" for b in entries or [] if b.kind != "http"]
+    unused += [f"{b.kind} entries" for b in entries or [] if b.kind not in ("http", "websocket")]
     if _network(network) is not None and _network(network)["mode"] == "scoped":
         unused.append("network scoped")
     if unused:
@@ -109,6 +109,7 @@ def cactuize(
     attributes=None,
     cache=None,
     vary=None,
+    stateful=False,
     id=None,
     renamed_from=None):
     """
@@ -132,15 +133,31 @@ def cactuize(
 
     ``cache`` is how long a reply to a GET is given again, such as "5m". It is the
     same for every caller: the function only gets the headers named in ``vary``.
+
+    ``protocol=ApiProtocol.WS`` makes a WebSocket of the function, and ``stateful``
+    gives every connection an instance of its own; see ``cactuskit.sockets``.
     """
     if labels is not None:
         raise TypeError("labels= never did anything; use attributes={...}")
-    _warn_reserved(entries=entries, websocket=protocol is ApiProtocol.WS, exits=exits, on_error=on_error, pre=pre, post=post, then=then,
+    _warn_reserved(entries=entries, exits=exits, on_error=on_error, pre=pre, post=post, then=then,
                    isolation=isolation, network=network, optimize=optimize, debug=debug, env=env,
                    secrets=secrets)
 
+    socket = protocol is ApiProtocol.WS or any(b.kind == "websocket" for b in entries or [])
+    if stateful and not socket:
+        raise TypeError("stateful= is for WebSockets: add protocol=ApiProtocol.WS")
+    if socket:
+        if any(b.kind != "websocket" for b in entries or []):
+            raise TypeError("a WebSocket function has no other entries")
+        if middlewares:
+            raise TypeError("middlewares run around requests; a WebSocket function has none")
+        require_shim("websocket")
+
     def decorator(func):
         sig = inspect.signature(func)
+        if socket and (len(sig.parameters) != (2 if "self" in sig.parameters else 1) or _takes_request(sig)):
+            raise TypeError("a WebSocket function takes one argument: a "
+                            + ("Socket" if stateful else "SocketEvent"))
         raw = _takes_request(sig)
         verb = method or (ApiMethod.ANY if raw else ApiMethod.GET)
         has_var_keyword = any(
@@ -207,11 +224,17 @@ def cactuize(
         chain = declared(middlewares)
         if chain:
             require_shim("middlewares")
+        if socket:  # its one argument is no input, and what it returns no HTTP response
+            call = func
         wrapper._cactus_runtime = {"auth": auth, "middlewares": chain, "call": call}
+        if socket:
+            wrapper._cactus_runtime["socket"] = "stateful" if stateful else "calls"
         wrapper._is_declared = True
 
         if entries:
             entry_list = list(entries)
+        elif socket:
+            entry_list = [websocket("/")]
         else:
             entry_list = [http(verb.name, "/{path...}" if raw else "/")]
         if raw:
@@ -246,6 +269,7 @@ def cactuize(
                 "attributes": dict(attributes) if attributes else None,
                 "cache": cache,
                 "vary": _listed(vary),
+                "stateful": bool(stateful),
                 "id": id,
                 "renamed_from": renamed_from,
             },

@@ -24,7 +24,18 @@ class Api(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{"error":{"code":"route_not_found","message":"no such route"}}' if broken else b'{"n": 3}')
 
-    do_GET = do_POST
+    def do_GET(self):
+        if not self.path.startswith("/connections"):
+            return self.do_POST()
+        Api.seen.append(self.path)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"connections": [{"id": "c1", "function": "chat"}]}')
+
+    def do_DELETE(self):
+        Api.seen.append(self.path)
+        self.send_response(204)
+        self.end_headers()
 
     def log_message(self, *_):
         pass
@@ -50,6 +61,15 @@ class PlatformTest(unittest.TestCase):
         }.items():
             self.assertEqual(cactus.call(name, {"a": "b"}), {"n": 3})
             self.assertEqual(Api.seen.pop(), (path, "cactp_x", b'{"a": "b"}'))
+
+    def test_connections(self):
+        self.assertEqual(cactus.connections("chat"), [{"id": "c1", "function": "chat"}])
+        self.assertEqual(Api.seen.pop(), "/connections?function=chat")
+        for message, body in ("hi", b'{"text": "hi"}'), ({"a": 1}, b'{"text": "{\\"a\\": 1}"}'), (b"\x00\xff", b'{"data": "AP8="}'):
+            cactus.send("c1", message)
+            self.assertEqual(Api.seen.pop(), ("/connections/c1", "cactp_x", body))
+        cactus.disconnect("c1", 4001, "a b")
+        self.assertEqual(Api.seen.pop(), "/connections/c1?code=4001&reason=a+b")
 
     def test_errors(self):
         with self.assertRaises(CactusError) as caught:

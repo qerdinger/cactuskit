@@ -6,6 +6,9 @@ Call other functions, and Cactus itself:
     cactus.call("text-tools/prod/count", {"text": "hello"})
     cactus.call("count", {"text": "hello"})      # same project and environment
 
+    for c in cactus.connections("chat"):         # open WebSockets, same environment
+        cactus.send(c["id"], {"news": "hello"})
+
 The function needs ``network="cactus"``. Cactus knows which function calls, and for
 which user, from the pass it hands over with each call. The pass is sent to Cactus
 and nowhere else.
@@ -13,14 +16,15 @@ and nowhere else.
 These functions block. In ``async`` code, use ``await asyncio.to_thread(cactus.call, ...)``.
 """
 
+import base64
 import json as _json
 import os
 import urllib.error
 import urllib.request
-from typing import Any, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 from urllib.parse import quote, urlencode
 
-__all__ = ["CactusError", "call", "request"]
+__all__ = ["CactusError", "call", "connections", "disconnect", "request", "send"]
 
 # The pass of the current call. The platform shim sets it; an instance serves one
 # call at a time.
@@ -46,6 +50,29 @@ _opener = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({
 def call(function: str, input: Optional[Mapping[str, Any]] = None, *, timeout: float = 30) -> Any:
     """Calls a function and returns its result."""
     return request("POST", _address(function), json=dict(input or {}), timeout=timeout)
+
+
+def connections(function: Optional[str] = None) -> List[Dict[str, str]]:
+    """
+    The open WebSockets of the caller's own project and environment, of one function
+    if it is named. Each has an ``id`` and a ``function``.
+    """
+    return request("GET", "/connections", query={"function": function} if function else None)["connections"]
+
+
+def send(connection: str, message: Any) -> None:
+    """Sends a message on a WebSocket: ``str`` and ``bytes`` as they are, other values as JSON.
+    A connection that is gone is a CactusError with status 404."""
+    if isinstance(message, bytes):
+        body = {"data": base64.b64encode(message).decode("ascii")}
+    else:
+        body = {"text": message if isinstance(message, str) else _json.dumps(message)}
+    request("POST", "/connections/" + quote(connection, safe=""), json=body)
+
+
+def disconnect(connection: str, code: int = 1000, reason: str = "") -> None:
+    """Closes a WebSocket."""
+    request("DELETE", "/connections/" + quote(connection, safe=""), query={"code": str(code), "reason": reason})
 
 
 def request(method: str, path: str, *, query: Optional[Mapping[str, str]] = None, json: Any = None,

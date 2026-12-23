@@ -7,6 +7,7 @@ only ever added.
 
 from .declare import run_auth  # noqa: F401
 from .result import CactusResponse, to_response, unauthorized  # noqa: F401
+from .sockets import Socket, SocketEvent  # noqa: F401
 from .web import Request, Response, _current
 
 

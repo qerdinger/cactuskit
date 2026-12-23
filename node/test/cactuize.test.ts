@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { cactuize, http, parallel, type Context, type Middleware, type Options } from "../src/index.ts";
+import { cactuize, http, parallel, type Context, type Middleware, type Options, type SocketEvent } from "../src/index.ts";
 
 const declaration = Symbol.for("cactus.declaration");
 const declared = (fn: unknown) => (fn as Record<symbol, any>)[declaration];
@@ -45,15 +45,31 @@ test("a platform that would skip a check is refused", () => {
   }
 });
 
+test("a WebSocket excludes what is about requests", () => {
+  const handler = () => undefined;
+  const pass: Middleware = (request, next) => next(request);
+  assert.throws(() => cactuize({ stateful: true } as Options, handler), /websocket: true/);
+  assert.throws(() => cactuize({ websocket: true, middlewares: [pass] }, handler), /middlewares/);
+  assert.throws(() => cactuize({ websocket: true, method: "GET" }, handler), /no method/);
+});
+
+test("a WebSocket's session and socket are typed", async () => {
+  const count = cactuize<{ n?: number }>({ websocket: true }, ({ session }) => (session.n = (session.n ?? 0) + 1));
+  assert.equal(count({ session: { n: 1 } } as SocketEvent<{ n?: number }>, {} as Context), 2);
+  cactuize({ websocket: true, stateful: true }, async (socket) => {
+    for await (const message of socket) socket.send(message);
+  });
+});
+
 /** The neutral form of a declaration, as the platform's analyzer writes it. */
 function neutral(fn: unknown) {
-  const { method, path, entries, raw, middlewares, handler, maxConcurrency, renamedFrom, memory, cpu, timeout, ...same } =
+  const { method, path, entries, raw, middlewares, handler, maxConcurrency, renamedFrom, memory, cpu, timeout, websocket, ...same } =
     declared(fn);
-  const routes = entries ?? [http(method ?? (raw ? "ANY" : "GET"), path ?? (raw ? "/{path...}" : "/"))];
+  const routes = websocket ? [{ kind: "websocket", method: "", path: path ?? "/" }] : entries ?? [http(method ?? (raw ? "ANY" : "GET"), path ?? (raw ? "/{path...}" : "/"))];
   const out: Record<string, unknown> = {
-    entries: routes.map((e: ReturnType<typeof http>) => ({
+    entries: routes.map((e: { kind: string; method: string; path: string }) => ({
       kind: e.kind,
-      params: { method: e.method.toUpperCase(), path: e.path, ...(raw ? { request: "raw" } : {}) },
+      params: { ...(e.method ? { method: e.method.toUpperCase() } : {}), path: e.path, ...(raw ? { request: "raw" } : {}) },
     })),
     ...same,
   };

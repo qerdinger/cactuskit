@@ -11,6 +11,8 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk;
   seen.push([request.url, request.headers["x-cactus-token"], body]);
   if (request.url === "/away") return response.writeHead(302, { location: "/elsewhere" }).end();
+  if (request.url?.startsWith("/connections?")) return response.end('{"connections":[{"id":"c1","function":"chat"}]}');
+  if (request.url?.startsWith("/connections/")) return response.writeHead(204).end();
   if (request.url?.endsWith("/broken")) {
     response.writeHead(404, { "x-cactus-invocation-id": "7" });
     return response.end('{"error":{"code":"route_not_found","message":"no such route"}}');
@@ -35,6 +37,17 @@ test("functions are called by their name", async () => {
     assert.deepEqual(seen.pop(), [path, "cactp_x", '{"a":"b"}']);
   }
   for (const name of ["", "a/b", "a//b", "a/b/c/d"]) await assert.rejects(cactus.call(name), TypeError);
+});
+
+test("open WebSockets are reached by their id", async () => {
+  assert.deepEqual(await cactus.connections("chat"), [{ id: "c1", function: "chat" }]);
+  assert.equal((seen.pop() as string[])[0], "/connections?function=chat");
+  for (const [message, body] of [["hi", '{"text":"hi"}'], [{ a: 1 }, '{"text":"{\\"a\\":1}"}'], [new Uint8Array([0, 255]), '{"data":"AP8="}']]) {
+    await cactus.send("c1", message);
+    assert.deepEqual(seen.pop(), ["/connections/c1", "cactp_x", body]);
+  }
+  await cactus.disconnect("c1", 4001, "a b");
+  assert.equal((seen.pop() as string[])[0], "/connections/c1?code=4001&reason=a+b");
 });
 
 test("errors have a status and a code", async () => {

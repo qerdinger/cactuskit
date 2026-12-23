@@ -1,0 +1,18 @@
+{
+  "description": "A WebSocket whose connections have an instance each.",
+  "options": {
+    "websocket": true,
+    "stateful": true
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "websocket",
+        "params": {
+          "path": "/"
+        }
+      }
+    ],
+    "stateful": true
+  }
+}
