@@ -22,7 +22,8 @@ Each library follows [semantic versioning](https://semver.org) on its own, with 
 | Python 0.5 | contract 1 | visibility, scopes, attributes, calling Cactus |
 | Python 0.4 | contract 1 | async, middlewares, `auth` answering 401 |
 | Python 0.3 | | raw HTTP |
-| Node.js 0.1 | contract 1 | everything in its guide |
+| Node.js 0.2 | contract 1 | visibility, scopes, attributes, calling Cactus |
+| Node.js 0.1 | contract 1 | everything else in its guide |
 
 A library that needs something newer than the platform refuses to start with a message saying so. It
 never skips a check silently.

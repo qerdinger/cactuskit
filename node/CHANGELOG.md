@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `visibility`, `scopes`, `attributes` and `network: "cactus"`.
 - `cactus.call` calls another function, and `cactus.request` the Cactus API.
