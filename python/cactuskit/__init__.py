@@ -28,7 +28,7 @@ from .result import CactusEncoder, CactusResponse, HttpStatus, make_res
 from .settings import Network, Optimize, Resources, scoped
 from .web import Request, Response, context
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusError", "CactusResponse", "HttpStatus",

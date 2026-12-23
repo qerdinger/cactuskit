@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.5.0 (unreleased)
+
+### Added
+
+- `visibility`, `scopes` and `attributes`, and `network="cactus"`.
+- `cactus.call("project/environment/function", {...})` calls another function, and `cactus.request`
+  the Cactus API.
+
+### Changed
+
+- `labels=` never did anything and is refused: use `attributes={...}`.
+
+## 0.4.0
 
 ### Security
 
@@ -15,13 +27,8 @@
 - `auth` may take the request. `context()` returns it to functions that do not take it.
 - Functions may return any JSON value: lists, numbers, booleans and `None` as well.
 
-- `visibility`, `scopes` and `attributes`, and `network="cactus"`.
-- `cactus.call("project/environment/function", {...})` calls another function, and `cactus.request`
-  the Cactus API.
-
 ### Changed
 
-- `labels=` never did anything and is refused: use `attributes={...}`.
 - Input that does not fit the function's arguments is a 400, no longer a 500.
 - A `TypeError` raised by the function is a generic 500 that no longer shows its message.
 - Options the platform does not act on yet warn when they are used.
