@@ -1,3 +1,4 @@
+export { events, ServerEvent } from "./events.ts";
 export { cactuize, type Handler, type RawHandler } from "./declare.ts";
 export { http, type HttpEntry } from "./entries.ts";
 export {

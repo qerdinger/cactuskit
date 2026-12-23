@@ -1,14 +1,20 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.6.0 (unreleased)
+
+### Added
+
+- `cache="5m"` keeps replies, and `vary` names the headers they depend on.
+- A function that yields answers with an event stream. `events(...)` and `ServerEvent` give more
+  control, and `Response` takes an iterator, to send any other body in parts.
+
+## 0.5.0
 
 ### Added
 
 - `visibility`, `scopes` and `attributes`, and `network="cactus"`.
 - `cactus.call("project/environment/function", {...})` calls another function, and `cactus.request`
   the Cactus API.
-
-- `cache="5m"` keeps replies, and `vary` names the headers they depend on.
 
 ### Changed
 

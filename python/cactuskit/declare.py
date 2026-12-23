@@ -128,6 +128,8 @@ def cactuize(
     are what it may do on Cactus, such as "cactus.v1.project.list@*".
     ``attributes`` are marks for other projects, which Cactus does not interpret.
 
+    A function that yields sends an event stream: every value is one event.
+
     ``cache`` is how long a reply to a GET is given again, such as "5m". It is the
     same for every caller: the function only gets the headers named in ``vary``.
     """
@@ -161,7 +163,8 @@ def cactuize(
 
         if middleware is not None:
             raise TypeError("middleware= never ran; use middlewares=[...]")
-        is_async = inspect.iscoroutinefunction(func)
+        # What an async generator yields is only read once the checks have passed.
+        is_async = inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
         check_auth_signature(auth, is_async)
 
         # ``call`` is the function without its auth check. The platform shim runs
@@ -172,7 +175,8 @@ def cactuize(
                 bound, refused = bind(args, kwargs)
                 if refused is not None:
                     return refused
-                return to_response(await func(*bound.args, **bound.kwargs))
+                result = func(*bound.args, **bound.kwargs)
+                return to_response(await result if inspect.isawaitable(result) else result)
 
             @wraps(func)
             async def wrapper(*args, **kwargs):

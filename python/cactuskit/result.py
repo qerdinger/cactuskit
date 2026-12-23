@@ -1,12 +1,13 @@
 """What a function returns: a payload, or a payload with a status."""
 
+import inspect
 import json
 import sys
 import time as tm
 from enum import IntEnum
 from typing import Union
 
-from .web import Response
+from .web import Response, events
 
 DELIMITER = ";"
 SIZE_TYPE = int
@@ -84,6 +85,8 @@ def to_response(result):
     """What a function returned, as a response object."""
     if isinstance(result, (Response, CactusResponse)):
         return result
+    if inspect.isgenerator(result) or inspect.isasyncgen(result):
+        return events(result)
     if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], HttpStatus):
         return make_res(result[1], status_code=result[0])
     if isinstance(result, tuple):

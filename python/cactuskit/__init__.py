@@ -26,13 +26,13 @@ from .middleware import Parallel, parallel
 from .platform import CactusError
 from .result import CactusEncoder, CactusResponse, HttpStatus, make_res
 from .settings import Network, Optimize, Resources, scoped
-from .web import Request, Response, context
+from .web import Request, Response, ServerEvent, context, events
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusError", "CactusResponse", "HttpStatus",
-    "Network", "Optimize", "Parallel", "Request", "Resources", "Response", "cactuize", "cactus",
-    "cactuize_controller", "cli", "context", "cron", "function", "graphql", "grpc", "http",
+    "Network", "Optimize", "Parallel", "Request", "Resources", "Response", "ServerEvent", "cactuize", "cactus",
+    "cactuize_controller", "cli", "context", "cron", "events", "function", "graphql", "grpc", "http",
     "kafka", "make_res", "parallel", "queue", "response", "scoped", "webhook",
 ]
