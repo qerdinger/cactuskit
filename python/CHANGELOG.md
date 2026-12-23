@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.4.0 (unreleased)
+
+### Security
+
+- A failed `auth` check answers **401**. It used to answer 200 with the text "Authentication
+  required". The function did not run in either case.
+
+### Added
+
+- `async def` functions, `auth` checks and middlewares.
+- `middlewares=[...]` run around the function, in order or at the same time with `parallel(...)`.
+  They need a Cactus platform that runs them; an older one refuses to start the function.
+- `auth` may take the request. `context()` returns it to functions that do not take it.
+- Functions may return any JSON value: lists, numbers, booleans and `None` as well.
+
+### Changed
+
+- Input that does not fit the function's arguments is a 400, no longer a 500.
+- A `TypeError` raised by the function is a generic 500 that no longer shows its message.
+- Options the platform does not act on yet warn when they are used.
+- `middleware=` was never run and is refused: use `middlewares=[...]`.
+- The code moved to `python/` in the repository. Installing from git needs
+  `#subdirectory=python`. `cactuskit.cactuskit` and `cactuskit.spec` still import, for one release.
+
+## 0.3.0
+
+- `Request` and `Response` for raw HTTP functions, and all HTTP methods.

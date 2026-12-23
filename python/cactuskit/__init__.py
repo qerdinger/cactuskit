@@ -7,52 +7,30 @@ Hosted on GitHub : https://github.com/qerdinger/cactuskit
 As a matter of fact, the "cactuize" decorator name comes from an inspiration of @khalidbelk (https://github.com/khalidbelk)
 """
 
-from .cactuskit import (
-	ApiMethod,
-	ApiProtocol,
-	CactusEncoder,
-	CactusResponse,
-	HttpStatus,
-	cactuize,
-	cactuize_controller,
-	make_res,
+from .declare import ApiMethod, ApiProtocol, cactuize, cactuize_controller
+from .entries import (
+    Binding,
+    cli,
+    cron,
+    function,
+    graphql,
+    grpc,
+    http,
+    kafka,
+    queue,
+    response,
+    webhook,
 )
+from .middleware import Parallel, parallel
+from .result import CactusEncoder, CactusResponse, HttpStatus, make_res
+from .settings import Network, Optimize, Resources, scoped
+from .web import Request, Response, context
+
+__version__ = "0.4.0"
 
 __all__ = [
-	"ApiMethod",
-	"ApiProtocol",
-	"CactusEncoder",
-	"CactusResponse",
-	"HttpStatus",
-	"cactuize",
-	"cactuize_controller",
-	"make_res",
+    "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusResponse", "HttpStatus",
+    "Network", "Optimize", "Parallel", "Request", "Resources", "Response", "cactuize",
+    "cactuize_controller", "cli", "context", "cron", "function", "graphql", "grpc", "http",
+    "kafka", "make_res", "parallel", "queue", "response", "scoped", "webhook",
 ]
-
-from .spec import (  # noqa: E402
-	Binding,
-	Network,
-	Optimize,
-	Resources,
-	cli,
-	cron,
-	function,
-	graphql,
-	grpc,
-	http,
-	kafka,
-	queue,
-	response,
-	scoped,
-	webhook,
-)
-
-__all__ += [
-	"Binding", "Network", "Optimize", "Resources", "cli", "cron", "function",
-	"graphql", "grpc", "http", "kafka", "queue", "response", "scoped", "webhook",
-]
-
-from .middleware import Parallel, parallel  # noqa: E402
-from .web import Request, Response, context  # noqa: E402
-
-__all__ += ["Parallel", "Request", "Response", "context", "parallel"]

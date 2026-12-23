@@ -58,6 +58,47 @@ class CactuizeTest(unittest.TestCase):
 
         self.assertEqual(Billing._cactus_controller["prefix"], "billing")
 
+    def test_any_json_value(self):
+        for value in ({"a": [1]}, [1, 2], "x", 3, 1.5, True, None):
+            @cactuize()
+            def fn():
+                return value
+
+            self.assertEqual(fn().get_payload(), value)
+            self.assertIsInstance(fn().get_payload_hash(), int)
+
+        @cactuize()
+        def bad():
+            return object()
+
+        with self.assertRaises(TypeError):
+            bad()
+
+    def test_input_that_does_not_fit_is_a_400(self):
+        @cactuize()
+        def fn(x):
+            return {}
+
+        self.assertEqual(int(fn().get_status_code()), 400)
+
+    def test_errors_of_the_function_are_not_shown(self):
+        @cactuize()
+        def fn():
+            raise TypeError("secret detail")
+
+        with self.assertRaises(TypeError):  # the shim answers a generic 500
+            fn()
+
+    def test_reserved_options_warn(self):
+        with self.assertWarnsRegex(FutureWarning, "then, kafka entries"):
+            cactuize(entries=[kafka("t")], then=["x"])
+
+    def test_old_import_paths(self):
+        from cactuskit import cactuskit, spec
+
+        self.assertIs(cactuskit.cactuize, cactuize)
+        self.assertIs(spec.http, http)
+
 
 if __name__ == "__main__":
     unittest.main()
