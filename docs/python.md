@@ -49,6 +49,7 @@ def item(id: str):
 | `entries` | one or more `http(method, path)` | from `method` |
 | `resources` | `Resources(cpu, memory, timeout, max_concurrency)` | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept, such as `"5m"`, and the request headers it depends on | none |
 | `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
 | `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
 | `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |

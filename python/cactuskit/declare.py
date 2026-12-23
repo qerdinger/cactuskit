@@ -107,6 +107,8 @@ def cactuize(
     visibility=None,
     scopes=None,
     attributes=None,
+    cache=None,
+    vary=None,
     id=None,
     renamed_from=None):
     """
@@ -125,6 +127,9 @@ def cactuize(
     "private", a pattern of functions such as "shop/prod/*", or a list. ``scopes``
     are what it may do on Cactus, such as "cactus.v1.project.list@*".
     ``attributes`` are marks for other projects, which Cactus does not interpret.
+
+    ``cache`` is how long a reply to a GET is given again, such as "5m". It is the
+    same for every caller: the function only gets the headers named in ``vary``.
     """
     if labels is not None:
         raise TypeError("labels= never did anything; use attributes={...}")
@@ -235,6 +240,8 @@ def cactuize(
                 "visibility": _listed(visibility),
                 "scopes": _listed(scopes),
                 "attributes": dict(attributes) if attributes else None,
+                "cache": cache,
+                "vary": _listed(vary),
                 "id": id,
                 "renamed_from": renamed_from,
             },

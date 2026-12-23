@@ -6,7 +6,7 @@ import unittest
 from cactuskit import ApiMethod, Request, Resources, cactuize, http, parallel
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
-SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes")
+SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary")
 LIMITS = ("cpu", "memory", "timeout", "max_concurrency")
 
 

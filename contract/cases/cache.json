@@ -1,0 +1,24 @@
+{
+  "description": "Replies kept for five minutes, one per language.",
+  "options": {
+    "cache": "5m",
+    "vary": [
+      "accept-language"
+    ]
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ],
+    "cache": "5m",
+    "vary": [
+      "accept-language"
+    ]
+  }
+}

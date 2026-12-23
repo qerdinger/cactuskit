@@ -8,6 +8,8 @@
 - `cactus.call("project/environment/function", {...})` calls another function, and `cactus.request`
   the Cactus API.
 
+- `cache="5m"` keeps replies, and `vary` names the headers they depend on.
+
 ### Changed
 
 - `labels=` never did anything and is refused: use `attributes={...}`.

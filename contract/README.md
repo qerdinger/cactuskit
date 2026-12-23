@@ -19,6 +19,7 @@ Two formats connect a language to the platform:
 | `timeout` | per call, cold start included (`5s`) | `30s` |
 | `max_concurrency` | calls at the same time; more get a 429 | unlimited |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept (`5m`), and the request headers it depends on; the function gets no other header | none |
 | `network` | `isolated`, `cactus` for Cactus alone, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call: `public`, `project`, `private`, patterns of functions, or a list | `public` |
 | `scopes` | what the function may do on Cactus: `action@pattern`, or `cactus.role.name@pattern` | none |

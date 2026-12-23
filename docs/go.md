@@ -49,6 +49,7 @@ func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
 | `method`, `path` | the HTTP route | `GET`, `/` |
 | `memory`, `cpu`, `timeout`, `max_concurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept (`5m`), and the request headers it depends on, with commas | none |
 | `network` | `isolated`, `cactus` to call other functions and Cactus, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call it: `public`, `project`, `private`, a pattern such as `shop/prod/*`, or a list | `public` |
 | `scopes` | what it may do on Cactus, such as `cactus.v1.project.list@*` | none |

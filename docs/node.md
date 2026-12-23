@@ -56,6 +56,7 @@ export const item = cactuize(
 | `raw` | the handler takes the request itself | `false` |
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept, such as `"5m"`, and the request headers it depends on | none |
 | `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
 | `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
 | `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |
