@@ -1,0 +1,20 @@
+{
+  "description": "A function keeps its history through a rename.",
+  "options": {
+    "renamed_from": "make",
+    "id": "0b7a6f0e-5a0c-4a4e-9a51-0d0a3f5f7c11"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ],
+    "renamed_from": "make",
+    "id": "0b7a6f0e-5a0c-4a4e-9a51-0d0a3f5f7c11"
+  }
+}

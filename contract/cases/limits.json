@@ -1,0 +1,26 @@
+{
+  "description": "Limits are grouped under resources.",
+  "options": {
+    "memory": "128Mi",
+    "cpu": "500m",
+    "timeout": "5s",
+    "max_concurrency": 10
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ],
+    "resources": {
+      "cpu": "500m",
+      "memory": "128Mi",
+      "timeout": "5s",
+      "max_concurrency": 10
+    }
+  }
+}

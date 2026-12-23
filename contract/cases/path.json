@@ -1,0 +1,18 @@
+{
+  "description": "Path parameters are written in braces.",
+  "options": {
+    "method": "GET",
+    "path": "/{id}"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/{id}"
+        }
+      }
+    ]
+  }
+}

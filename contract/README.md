@@ -1,0 +1,92 @@
+# The cactuskit contract, version 1
+
+What a function means on Cactus, whatever language it is written in. Each language keeps its own
+syntax: a decorator in Python, a wrapper in Node.js, a comment in Go.
+
+Two formats connect a language to the platform:
+
+- the **neutral form**, which an analyzer reads from the source when a project is deployed;
+- the **wire protocol**, which a shim speaks with the platform while a function runs.
+
+## Core: every language has it
+
+### Declaring
+
+| Option | Meaning | Default |
+|---|---|---|
+| `method`, `path` | the HTTP route, below the function's name | `GET`, `/`; `ANY`, `/{path...}` for a raw handler |
+| `memory`, `cpu` | limits, as Kubernetes quantities (`128Mi`, `500m`) | the platform's |
+| `timeout` | per call, cold start included (`5s`) | `30s` |
+| `max_concurrency` | calls at the same time; more get a 429 | unlimited |
+| `warm` | instances kept alive per environment, 16 at most | `0` |
+| `network` | `isolated`, or `full` for internet access | `isolated` |
+| `id`, `renamed_from` | keep a function's history through a rename | |
+
+- A function is a named, top-level function. Names are unique in a project, ignoring case.
+- An argument has a name, a type (`string`, `number`, `bool`, `object`, `array` or `any`) and may be
+  required.
+- The analyzer never runs user code. An option it does not know, or a value it cannot read, is an
+  error with a file and a line. Nothing is dropped silently.
+- A library offers only what the platform acts on.
+
+### Running
+
+- **Input**: the fields of the JSON body, or of the query string without a body, are the handler's
+  input. A path parameter wins over a field of the same name.
+- **Output**: any JSON value is a 200. The language's natural response type sets another status.
+- **Raw HTTP**: a handler may take the request itself (method, path, query, headers, body bytes,
+  path parameters) and choose status, headers and body.
+- **Async** handlers are awaited, in languages that have them. An instance serves one call at a time.
+- **Errors**: a thrown error is a 500 with a generic message. Details only appear in debug mode.
+- **Logs**: whatever is printed is a log line of the current call and never corrupts a reply.
+
+## Extended: optional, and the same wherever it exists
+
+- **Several HTTP entries** on one function.
+- **Controllers**: a group of functions sharing a route prefix and defaults.
+- **`auth`**: a check that allows the call or not. A refused call is a 401, and nothing else runs.
+- **Middlewares**, in the function's own instance, after `auth` and before the handler:
+  - *chained* ones take the request and `next`, in list order, and return a response;
+  - *parallel* groups take the request, all at once. A response refuses the call, the first of the
+    list winning; any other value is kept in the request's `state` under the middleware's name;
+  - the handler runs only when every one lets the call through, and an exception is a 500;
+  - a library and a shim that disagree about middlewares refuse to start. They are never skipped.
+
+## Reserved: named, not available yet
+
+Entries other than HTTP (`graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook`, `queue`), `exits`,
+`on_error`, `pre`, `post`, `then`, `isolation`, `optimize`, `network: scoped`, `debug`, `env`,
+`secrets` and `labels`. New libraries do not offer them. One leaves this list when the platform
+implements it and `cases/` covers it.
+
+## Wire protocol
+
+Newline-delimited JSON on standard input and output. Logs go to standard error.
+
+```
+<- {"ready": true, "init_ms": 12.3}
+-> {"id": "1", "payload": {...}, "headers": {...}, "params": {...}, "debug": false,
+    "http": {"method": "GET", "path": "/", "query": "", "raw": false, "header": {...}, "body": "base64"}}
+<- {"id": "1", "status": 200, "payload": ..., "error": null, "handler_ms": 1.2}
+```
+
+- The ready line follows once the function is loaded. `{"ping": true}` is answered with it again.
+- `http.header` and `http.body` are only sent to raw handlers. A response whose headers and body the
+  function chose carries `"http": {"header": {...}, "body": "base64"}` instead of a payload.
+- An error is `{"code", "message", "stack"}`, with the stack in debug mode only.
+- After a call's last log line and before its reply, the shim writes `\x1fcactus-done <id>` to
+  standard error.
+- Shims ignore event fields they do not know.
+
+## Cases
+
+`cases/*.json` pair a declaration with its neutral form. Every library that declares functions turns
+`options` into `neutral`; `raw` says the handler takes the request. In `middlewares`, a nested list
+is a parallel group. Empty fields are left out.
+
+## Versions
+
+The contract has a whole number, separate from the libraries' versions. Optional additions keep it.
+Removing a field or changing its meaning raises it, and the platform then supports both versions for
+an announced time. The order is always: cases, platform, libraries. See
+[versions](../docs/versions.md) and [adding a runtime](../docs/adding-a-runtime.md).

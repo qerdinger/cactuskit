@@ -1,0 +1,20 @@
+{
+  "description": "Warm instances and internet access.",
+  "options": {
+    "warm": 2,
+    "network": "full"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ],
+    "warm": 2,
+    "network": "full"
+  }
+}

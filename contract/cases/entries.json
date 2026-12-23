@@ -1,0 +1,33 @@
+{
+  "description": "One function may serve several routes.",
+  "options": {
+    "entries": [
+      [
+        "GET",
+        "/"
+      ],
+      [
+        "POST",
+        "/{id}"
+      ]
+    ]
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      },
+      {
+        "kind": "http",
+        "params": {
+          "method": "POST",
+          "path": "/{id}"
+        }
+      }
+    ]
+  }
+}

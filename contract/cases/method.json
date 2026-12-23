@@ -1,0 +1,17 @@
+{
+  "description": "A method alone keeps the default path.",
+  "options": {
+    "method": "POST"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "POST",
+          "path": "/"
+        }
+      }
+    ]
+  }
+}

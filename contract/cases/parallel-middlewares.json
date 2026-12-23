@@ -1,0 +1,34 @@
+{
+  "description": "Groups are listed next to the flat list of names.",
+  "options": {
+    "middlewares": [
+      [
+        "check",
+        "load"
+      ],
+      "audit"
+    ]
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ],
+    "middlewares": [
+      "check",
+      "load",
+      "audit"
+    ],
+    "middleware_groups": [
+      [
+        "check",
+        "load"
+      ]
+    ]
+  }
+}

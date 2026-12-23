@@ -1,0 +1,15 @@
+{
+  "description": "A bare declaration serves GET at the function's name.",
+  "options": {},
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "GET",
+          "path": "/"
+        }
+      }
+    ]
+  }
+}

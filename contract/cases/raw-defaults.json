@@ -1,0 +1,17 @@
+{
+  "description": "A raw handler serves every method and path below its name.",
+  "raw": true,
+  "options": {},
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "ANY",
+          "path": "/{path...}",
+          "request": "raw"
+        }
+      }
+    ]
+  }
+}
