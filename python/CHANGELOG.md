@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.5.0 (unreleased)
+
+### Added
+
+- `visibility`, `scopes` and `attributes`, and `network="cactus"`.
+- `cactus.call("project/environment/function", {...})` calls another function, and `cactus.request`
+  the Cactus API.
+
+### Changed
+
+- `labels=` never did anything and is refused: use `attributes={...}`.
+
+## 0.4.0
 
 ### Security
 
