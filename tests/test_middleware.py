@@ -1,5 +1,4 @@
 import asyncio
-import functools
 import os
 import unittest
 import warnings
@@ -75,10 +74,11 @@ class AuthTest(unittest.TestCase):
 
 
     def test_hidden_async_check_never_allows(self):
-        async def check():
-            return False
+        class Check:  # not recognisable as async before it is called
+            async def __call__(self):
+                return False
 
-        @cactuize(auth=functools.partial(check))
+        @cactuize(auth=Check())
         def fn():
             return {}
 
