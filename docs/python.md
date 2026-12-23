@@ -49,7 +49,10 @@ def item(id: str):
 | `entries` | one or more `http(method, path)` | from `method` |
 | `resources` | `Resources(cpu, memory, timeout, max_concurrency)` | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
-| `network` | `"isolated"`, or `"full"` for internet access | `"isolated"` |
+| `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
+| `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
+| `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |
+| `attributes` | marks for other projects, which Cactus does not interpret | none |
 | `auth` | a check that allows the call or not | none |
 | `middlewares` | what runs around the function | none |
 | `id`, `renamed_from` | keep a function's history through a rename | |
@@ -207,7 +210,7 @@ Use `asyncio.run(...)` for async ones.
 ## 11. Limits and error codes
 
 Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, `then`, `isolation`,
-`optimize`, `scoped(...)` networks, `debug`, `env`, `secrets`, `labels`. Using one warns.
+`optimize`, `scoped(...)` networks, `debug`, `env`, `secrets`. Using one warns.
 
 | Code | Problem | Fix |
 |---|---|---|
@@ -217,3 +220,17 @@ Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, 
 | `PY004` | unknown option | check the table above |
 | `PY005` | an option's value cannot be read | write it as a literal |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
+
+## Calling other functions
+
+```python
+from cactuskit import cactuize, cactus
+
+@cactuize(network="cactus")
+def report(text: str):
+    return cactus.call("text-tools/prod/count", {"text": text})
+```
+
+A name without `/` is a function of the same project and environment. The other function has to accept
+the caller in its `visibility`. If it is in another project, the caller also needs the scope
+`cactus.v1.function.invoke@text-tools/prod/count`.

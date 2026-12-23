@@ -3,6 +3,12 @@ import type { AuthCheck, Middlewares } from "./middleware.ts";
 
 export type Method = "ANY" | "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
 
+export type Attribute = string | number | boolean | readonly string[] | Attributes;
+/** Nested, dotted or mixed keys: `{ "a.b": 1 }` is `{ a: { b: 1 } }`. */
+export interface Attributes {
+  readonly [name: string]: Attribute;
+}
+
 /**
  * The options of a function. The platform reads them without running your code, so
  * write the values out: `warm: 2`, not `warm: count`.
@@ -24,8 +30,17 @@ export interface Options {
   maxConcurrency?: number;
   /** Instances kept alive per environment, 16 at most. */
   warm?: number;
-  /** `isolated` by default, `full` for internet access. */
-  network?: "isolated" | "full";
+  /** `isolated` by default, `cactus` to call other functions and Cactus itself, `full` for internet access as well. */
+  network?: "isolated" | "cactus" | "full";
+  /**
+   * Who may call the function: `public` (the default), `project`, `private`, a pattern
+   * of functions such as `shop/prod/*`, or a list.
+   */
+  visibility?: string | readonly string[];
+  /** What the function may do on Cactus, such as `cactus.v1.project.list@*`. */
+  scopes?: string | readonly string[];
+  /** Marks for other projects, which Cactus does not interpret. */
+  attributes?: Attributes;
   /** A UUID that identifies the function whatever its name. */
   id?: string;
   /** The previous name of the function, so it keeps its history. */

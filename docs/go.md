@@ -49,7 +49,9 @@ func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
 | `method`, `path` | the HTTP route | `GET`, `/` |
 | `memory`, `cpu`, `timeout`, `max_concurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
-| `network` | `isolated`, or `full` for internet access | `isolated` |
+| `network` | `isolated`, `cactus` to call other functions and Cactus, or `full` for the internet as well | `isolated` |
+| `visibility` | who may call it: `public`, `project`, `private`, a pattern such as `shop/prod/*`, or a list | `public` |
+| `scopes` | what it may do on Cactus, such as `cactus.v1.project.list@*` | none |
 | `id`, `renamed_from` | keep a function's history through a rename | |
 
 ## 3. Inputs
@@ -182,3 +184,28 @@ available in Go yet. `isolation` is accepted and has no effect yet.
 | `GO007` | unsupported signature | see sections 3 and 5 |
 | `GO008` | two functions have the same name, ignoring case | rename one |
 | `GO009` | unknown or invalid option | check the table above |
+
+## Calling other functions
+
+```go
+//cactus:function network=cactus
+func Report(ctx context.Context, in Text) (Counts, error) {
+	var out Counts
+	err := cactuskit.Call(ctx, "text-tools/prod/count", in, &out)
+	return out, err
+}
+```
+
+A name without `/` is a function of the same project and environment. The other function has to accept
+the caller in its `visibility`. If it is in another project, the caller also needs the scope
+`cactus.v1.function.invoke@text-tools/prod/count`.
+
+## Attributes
+
+Marks for other projects, one per line. A value may contain spaces.
+
+```go
+//cactus:function
+//cactus:attribute example.v1.title=Counts words
+func Count(ctx context.Context, in Text) (Counts, error)
+```

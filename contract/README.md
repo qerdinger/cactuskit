@@ -19,7 +19,10 @@ Two formats connect a language to the platform:
 | `timeout` | per call, cold start included (`5s`) | `30s` |
 | `max_concurrency` | calls at the same time; more get a 429 | unlimited |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
-| `network` | `isolated`, or `full` for internet access | `isolated` |
+| `network` | `isolated`, `cactus` for Cactus alone, or `full` for the internet as well | `isolated` |
+| `visibility` | who may call: `public`, `project`, `private`, patterns of functions, or a list | `public` |
+| `scopes` | what the function may do on Cactus: `action@pattern`, or `cactus.role.name@pattern` | none |
+| `attributes` | marks for other projects: text, numbers, booleans, lists of text, nested at will | none |
 | `id`, `renamed_from` | keep a function's history through a rename | |
 
 - A function is a named, top-level function. Names are unique in a project, ignoring case.
@@ -28,6 +31,8 @@ Two formats connect a language to the platform:
 - The analyzer never runs user code. An option it does not know, or a value it cannot read, is an
   error with a file and a line. Nothing is dropped silently.
 - A library offers only what the platform acts on.
+- A dot in the name of an attribute is one level: `{"a.b": 1}` and `{"a": {"b": 1}}` are the same.
+- The documentation of a function in the code (docstring, JSDoc, Go comment) is its description.
 
 ### Running
 
@@ -39,6 +44,18 @@ Two formats connect a language to the platform:
 - **Async** handlers are awaited, in languages that have them. An instance serves one call at a time.
 - **Errors**: a thrown error is a 500 with a generic message. Details only appear in debug mode.
 - **Logs**: whatever is printed is a log line of the current call and never corrupts a reply.
+
+### Calling Cactus
+
+A library has a helper to call other functions by name (`project/environment/function`, or `function`
+alone in the same project and environment) and to send requests to the Cactus API.
+
+- The address is in `CACTUS_API`, which functions have with `network` `cactus` or `full`.
+- The proof of who calls is the event's `identity`, sent as `X-Cactus-Token`. It is only valid for the
+  current call. The shim hands it to the library, not to the handler: in
+  `cactuskit.platform._pass` (Python), `globalThis[Symbol.for("cactus.pass")]` (Node.js), or the call's
+  context under `"cactus.pass"` (Go).
+- A helper sends it to that address only: no redirects, no proxy.
 
 ## Extended: optional, and the same wherever it exists
 
@@ -55,8 +72,8 @@ Two formats connect a language to the platform:
 ## Reserved: named, not available yet
 
 Entries other than HTTP (`graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook`, `queue`), `exits`,
-`on_error`, `pre`, `post`, `then`, `isolation`, `optimize`, `network: scoped`, `debug`, `env`,
-`secrets` and `labels`. New libraries do not offer them. One leaves this list when the platform
+`on_error`, `pre`, `post`, `then`, `isolation`, `optimize`, `network: scoped`, `debug`, `env`
+and `secrets`. New libraries do not offer them. One leaves this list when the platform
 implements it and `cases/` covers it.
 
 ## Wire protocol
@@ -65,7 +82,7 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 
 ```
 <- {"ready": true, "init_ms": 12.3}
--> {"id": "1", "payload": {...}, "headers": {...}, "params": {...}, "debug": false,
+-> {"id": "1", "payload": {...}, "headers": {...}, "params": {...}, "identity": "...", "debug": false,
     "http": {"method": "GET", "path": "/", "query": "", "raw": false, "header": {...}, "body": "base64"}}
 <- {"id": "1", "status": 200, "payload": ..., "error": null, "handler_ms": 1.2}
 ```

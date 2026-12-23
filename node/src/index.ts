@@ -10,4 +10,5 @@ export {
   type Next,
   type Parallel,
 } from "./middleware.ts";
-export type { Method, Options } from "./settings.ts";
+export { cactus, CactusError, type RequestOptions } from "./platform.ts";
+export type { Attribute, Attributes, Method, Options } from "./settings.ts";

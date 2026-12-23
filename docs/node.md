@@ -56,7 +56,10 @@ export const item = cactuize(
 | `raw` | the handler takes the request itself | `false` |
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
-| `network` | `"isolated"`, or `"full"` for internet access | `"isolated"` |
+| `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
+| `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
+| `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |
+| `attributes` | marks for other projects, which Cactus does not interpret | none |
 | `auth` | a check that allows the call or not | none |
 | `middlewares` | what runs around the function | none |
 | `id`, `renamedFrom` | keep a function's history through a rename | |
@@ -220,3 +223,17 @@ Controllers, default exports, CommonJS declarations, streaming, Bun and Deno are
 | `JS012` | `package.json` is not valid, or its lockfile is missing | run `npm install` |
 | `JS013` | `import` in a project of type `commonjs` | `"type": "module"` |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
+
+## Calling other functions
+
+```ts
+import { cactus, cactuize } from "cactuskit";
+
+export const report = cactuize({ network: "cactus" }, ({ text }: { text: string }) =>
+  cactus.call("text-tools/prod/count", { text }),
+);
+```
+
+A name without `/` is a function of the same project and environment. The other function has to accept
+the caller in its `visibility`. If it is in another project, the caller also needs the scope
+`cactus.v1.function.invoke@text-tools/prod/count`.

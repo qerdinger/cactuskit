@@ -1,0 +1,16 @@
+{
+  "description": "Who may call the function, what it may do, and marks for other projects.",
+  "options": {
+    "visibility": ["project", "tools/prod/mcp"],
+    "scopes": ["cactus.v1.project.get", "cactus.role.viewer@shop"],
+    "network": "cactus",
+    "attributes": {"example": {"v1": {"tool": true, "args": {"text": "The text"}}}}
+  },
+  "neutral": {
+    "entries": [{"kind": "http", "params": {"method": "GET", "path": "/"}}],
+    "visibility": ["project", "tools/prod/mcp"],
+    "scopes": ["cactus.v1.project.get", "cactus.role.viewer@shop"],
+    "network": "cactus",
+    "attributes": {"example": {"v1": {"tool": true, "args": {"text": "The text"}}}}
+  }
+}

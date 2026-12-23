@@ -46,7 +46,7 @@ class Optimize:
 
 # Network --------------------------------------------------------------------
 
-NETWORK_MODES = ("isolated", "scoped", "full")
+NETWORK_MODES = ("isolated", "scoped", "cactus", "full")
 
 
 @dataclass(frozen=True)
