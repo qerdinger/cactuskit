@@ -1,0 +1,219 @@
+# Python on Cactus
+
+Same outline for every runtime: [Python](python.md) · [Node.js](node.md) · [Go](go.md)
+
+## 1. Quick start
+
+`app.py`:
+
+```python
+from cactuskit import cactuize
+
+@cactuize()
+def hello(name: str = "world"):
+    return {"hello": name}
+```
+
+```sh
+cactus deploy . --name my-project
+cactus invoke prod "hello?name=ada"      # {"hello":"ada"}
+```
+
+`cactuskit` is added to the image for you. Install it locally for your editor and tests:
+`pip install cactuskit`.
+
+## 2. Declaring functions
+
+A function is a top-level function with `@cactuize(...)`. It is served below its name: `/hello`.
+
+```python
+from cactuskit import ApiMethod, Resources, cactuize, http
+
+@cactuize(method=ApiMethod.POST)
+def create(order: dict):
+    return {"created": order}
+
+@cactuize(
+    entries=[http("GET", "/{id}"), http("DELETE", "/{id}")],
+    resources=Resources(memory="256Mi", cpu="500m", timeout="5s", max_concurrency=10),
+    warm=1,
+    network="full",
+)
+def item(id: str):
+    return {"id": id}
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `method` | one HTTP method, served at `/` | `GET` |
+| `entries` | one or more `http(method, path)` | from `method` |
+| `resources` | `Resources(cpu, memory, timeout, max_concurrency)` | platform limits, 30s |
+| `warm` | instances kept alive per environment, 16 at most | `0` |
+| `network` | `"isolated"`, or `"full"` for internet access | `"isolated"` |
+| `auth` | a check that allows the call or not | none |
+| `middlewares` | what runs around the function | none |
+| `id`, `renamed_from` | keep a function's history through a rename | |
+
+Values are read without running your code, so write them out: `warm=2`, not `warm=COUNT`.
+
+A class groups functions under a prefix. `Orders.get` is served at `/orders/{id}`:
+
+```python
+from cactuskit import cactuize_controller
+
+@cactuize_controller(prefix="orders", resources=Resources(memory="256Mi"))
+class Orders:
+    @cactuize(entries=[http("GET", "/{id}")])
+    def get(self, id: str):
+        return {"id": id}
+```
+
+## 3. Inputs
+
+The fields of the JSON body are the function's arguments; without a body, those of the query string,
+as text. A path parameter wins over a field of the same name. Fields the function does not declare
+are dropped, unless it takes `**kwargs`. A missing required argument is a 400.
+
+## 4. Outputs, status codes and errors
+
+Any JSON value is a 200. Return a pair to choose the status:
+
+```python
+from cactuskit import HttpStatus
+
+@cactuize()
+def find(id: str):
+    if id != "1":
+        return HttpStatus.HTTP_NOT_FOUND, {"error": "no such item"}
+    return HttpStatus.HTTP_CUSTOM(203), {"id": id}
+```
+
+An exception is a 500 with a generic message. The traceback goes to the logs.
+
+## 5. Raw HTTP
+
+A parameter annotated `Request` receives the request. The function then serves every method and path
+below its name, unless you say otherwise. A `Response` chooses the status, headers and body.
+
+```python
+from cactuskit import Request, Response
+
+@cactuize()
+def web(request: Request):
+    if request.method == "PUT":
+        return Response({"received": len(request.body)}, status=201)
+    return Response(f"<p>{request.path}</p>", headers={"Content-Type": "text/html"})
+```
+
+`str` is sent as text, `dict` and `list` as JSON, `bytes` as is. Bodies are not streamed, and
+`Set-Cookie` is not forwarded.
+
+### Auth and middlewares
+
+`auth` returns a truthy value to allow the call. Otherwise the caller gets a 401 and nothing runs.
+
+```python
+import hmac
+import os
+
+def has_key(request):
+    return hmac.compare_digest(request.headers.get("x-api-key", ""), os.environ["API_KEY"])
+
+@cactuize(auth=has_key)
+def private():
+    return {"ok": True}
+```
+
+A middleware runs around the function. It returns `next(request)`, or its own `Response`:
+
+```python
+import time
+
+def timed(request, next):
+    start = time.perf_counter()
+    response = next(request)
+    print(f"{request.path} took {time.perf_counter() - start:.3f}s")
+    return response
+```
+
+A list runs in order. `parallel(...)` runs independent checks at the same time, so they cost as much
+as the slowest instead of their sum. They take only the request: a `Response` refuses the call, and
+any other value is kept under the check's name.
+
+```python
+from cactuskit import context, parallel
+
+def load_user(request):
+    name = request.headers.get("x-user")
+    return {"name": name} if name else Response({"error": "who are you?"}, status=401)
+
+def check_quota(request):
+    return 10
+
+@cactuize(middlewares=[parallel(load_user, check_quota), timed])
+def me():
+    return context().state["load_user"]
+```
+
+- The function runs only if every check passes. An exception in one is a 500.
+- If several refuse, the first in the list answers.
+- `async def` works everywhere. A sync middleware taking `next` cannot come before async code.
+- A unit test that calls the function directly skips the middlewares, but not `auth`.
+
+## 6. Logs and debug
+
+Everything printed or logged is a log line of its call: `cactus logs --function hello`. Outside
+production, `cactus invoke --debug` shows the error and its traceback.
+
+## 7. Dependencies and versions
+
+Dependencies come from `requirements.txt`. `pyproject.toml` and `Pipfile` are not supported yet.
+Python 3.12 is the default. See [versions](versions.md).
+
+## 8. Environment variables and secrets
+
+They are ordinary variables, read with `os.environ` and declared per environment in `cactus.yaml`:
+
+```yaml
+env:
+  prod:
+    GREETING: hello
+    API_KEY: { secret: true }
+```
+
+`cactus env set API_KEY --env prod` stores the secret, read from standard input. A deploy fails while
+one is missing. A changed secret reaches new instances within about a minute.
+
+## 9. Cold starts, `warm` and concurrency
+
+The first call starts an instance; it then stays for five minutes. Import modules and create clients
+at the top of the file: that runs once per instance, not per call. `warm=N` keeps N instances ready.
+
+An instance serves one call at a time, `async def` included, so ten calls at once need ten instances.
+Async clients keep their connections between calls. Work left running after the reply is not
+supported.
+
+## 10. Testing locally
+
+`cactuize` functions are still functions. They return a response object:
+
+```python
+assert hello(name="ada").get_payload() == {"hello": "ada"}
+assert int(find(id="2").get_status_code()) == 404
+```
+
+Use `asyncio.run(...)` for async ones.
+
+## 11. Limits and error codes
+
+Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, `then`, `isolation`,
+`optimize`, `scoped(...)` networks, `debug`, `env`, `secrets`, `labels`. Using one warns.
+
+| Code | Problem | Fix |
+|---|---|---|
+| `PY001` | syntax error | fix the line given |
+| `PY002` | `middlewares` is not a list of names and `parallel(...)` groups | name the functions; no lambdas or variables |
+| `PY003` | a sync middleware runs before async code | make it `async def` and `await next(request)` |
+| `PY004` | unknown option | check the table above |
+| `PY005` | an option's value cannot be read | write it as a literal |
+| `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |

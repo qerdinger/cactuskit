@@ -1,0 +1,18 @@
+{
+  "description": "Methods are upper case in the neutral form.",
+  "options": {
+    "method": "put",
+    "path": "/{id}"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "http",
+        "params": {
+          "method": "PUT",
+          "path": "/{id}"
+        }
+      }
+    ]
+  }
+}

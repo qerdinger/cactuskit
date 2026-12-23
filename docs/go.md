@@ -1,0 +1,184 @@
+# Go on Cactus
+
+Same outline for every runtime: [Python](python.md) · [Node.js](node.md) · [Go](go.md)
+
+## 1. Quick start
+
+`go.mod` with a module path, and `greet/greet.go`:
+
+```go
+package greet
+
+import "context"
+
+type Input struct {
+	Name string `json:"name,omitempty"`
+}
+
+//cactus:function
+func Hello(ctx context.Context, in Input) (map[string]string, error) {
+	return map[string]string{"hello": in.Name}, nil
+}
+```
+
+```sh
+cactus deploy . --name my-project
+cactus invoke prod "Hello?name=ada"      # {"hello":"ada"}
+```
+
+## 2. Declaring functions
+
+A function is an exported function with a `//cactus:function` comment, in any package but `main`. It
+is served below its name: `/Hello`. Options follow on the same line:
+
+```go
+package shop
+
+import "context"
+
+type Item struct {
+	ID string `json:"id"`
+}
+
+//cactus:function method=GET path=/{id} memory=128Mi cpu=500m timeout=5s max_concurrency=10 warm=1 network=full
+func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `method`, `path` | the HTTP route | `GET`, `/` |
+| `memory`, `cpu`, `timeout`, `max_concurrency` | limits | platform limits, 30s |
+| `warm` | instances kept alive per environment, 16 at most | `0` |
+| `network` | `isolated`, or `full` for internet access | `isolated` |
+| `id`, `renamed_from` | keep a function's history through a rename | |
+
+## 3. Inputs
+
+The second parameter is decoded from the JSON body, or from the query string without a body. A path
+parameter wins over a field of the same name. Input that does not fit is a 400. A function without
+input takes only the context.
+
+## 4. Outputs, status codes and errors
+
+The first result is sent as JSON with status 200. The optional
+[cactuskit package](../go/README.md) chooses another:
+
+```go
+package shop
+
+import (
+	"context"
+	"errors"
+
+	cactuskit "github.com/qerdinger/cactuskit/go"
+)
+
+type NewItem struct {
+	Name string `json:"name"`
+}
+
+//cactus:function method=POST
+func Create(ctx context.Context, in NewItem) (cactuskit.Result[NewItem], error) {
+	if in.Name == "" {
+		return cactuskit.Result[NewItem]{}, cactuskit.Error(422, errors.New("a name is required"))
+	}
+	return cactuskit.WithStatus(201, in), nil
+}
+```
+
+Any value or error with a `StatusCode() int` method does the same. Another error is a 500 with a
+generic message; the details go to the logs. So does a panic.
+
+## 5. Raw HTTP
+
+A function with the signature of an `http.HandlerFunc` receives the request. It serves every method
+and path below its name, so a whole router fits:
+
+```go
+package web
+
+import (
+	"fmt"
+	"net/http"
+)
+
+var mux = routes()
+
+func routes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, r.PathValue("id"))
+	})
+	return requireKey(m)
+}
+
+func requireKey(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Api-Key") == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+//cactus:function
+func Web(w http.ResponseWriter, r *http.Request) { mux.ServeHTTP(w, r) }
+```
+
+Middlewares are those of `net/http`, as above. Functions with decoded input have none yet. Responses
+are not streamed and hold 6 MiB at most, and `Set-Cookie` is not forwarded.
+
+## 6. Logs and debug
+
+Everything written to standard output or error is a log line of its call:
+`cactus logs --function Hello`. Outside production, `cactus invoke --debug` shows the error.
+
+## 7. Dependencies and versions
+
+Dependencies come from `go.mod`, and are downloaded while the image is built. The `go` line chooses
+the Go version. Functions are static binaries built with `CGO_ENABLED=0`. See
+[versions](versions.md).
+
+## 8. Environment variables and secrets
+
+They are ordinary variables, read with `os.Getenv` and declared per environment in `cactus.yaml`:
+
+```yaml
+env:
+  prod:
+    GREETING: hello
+    API_KEY: { secret: true }
+```
+
+`cactus env set API_KEY --env prod` stores the secret, read from standard input. A deploy fails while
+one is missing. A changed secret reaches new instances within about a minute.
+
+## 9. Cold starts, `warm` and concurrency
+
+The first call starts an instance; it then stays for five minutes. Package variables and `init` run
+once per instance, not per call. `warm=N` keeps N instances ready.
+
+An instance serves one call at a time, so ten calls at once need ten instances. The context ends with
+the call: goroutines left running after it are not supported.
+
+## 10. Testing locally
+
+They are ordinary functions: call them from a `_test.go` file. Use `net/http/httptest` for raw ones.
+
+## 11. Limits and error codes
+
+`auth`, controllers, middlewares for decoded input and several routes on one function are not
+available in Go yet. `isolation` is accepted and has no effect yet.
+
+| Code | Problem | Fix |
+|---|---|---|
+| `GO001` | syntax error | fix the line given |
+| `GO002` | the function is in package `main` | move it to another package |
+| `GO003` | it is in an `internal` package the build cannot import | move it |
+| `GO004` | it is a method | declare a function that calls it |
+| `GO005` | it is not exported | capitalise its name |
+| `GO006` | it is generic | declare one function per type |
+| `GO007` | unsupported signature | see sections 3 and 5 |
+| `GO008` | two functions have the same name, ignoring case | rename one |
+| `GO009` | unknown or invalid option | check the table above |

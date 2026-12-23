@@ -1,0 +1,66 @@
+"""The declarations of contract/cases, as Python writes them."""
+import json
+import pathlib
+import unittest
+
+from cactuskit import ApiMethod, Request, Resources, cactuize, http, parallel
+
+CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
+SAME = ("warm", "network", "id", "renamed_from")
+LIMITS = ("cpu", "memory", "timeout", "max_concurrency")
+
+
+def middleware(name):
+    def fn(request, next=None):
+        ...
+    fn.__name__ = fn.__qualname__ = name
+    return fn
+
+
+def declare(options, raw):
+    kwargs = {k: options[k] for k in SAME if k in options}
+    limits = {k: options[k] for k in LIMITS if k in options}
+    if limits:
+        kwargs["resources"] = Resources(**limits)
+    if "entries" in options:
+        kwargs["entries"] = [http(*e) for e in options["entries"]]
+    elif "path" in options:
+        kwargs["entries"] = [http(options["method"], options["path"])]
+    elif "method" in options:
+        kwargs["method"] = ApiMethod[options["method"]]
+    if "middlewares" in options:
+        kwargs["middlewares"] = [parallel(*map(middleware, m)) if isinstance(m, list) else middleware(m)
+                                 for m in options["middlewares"]]
+
+    if raw:
+        @cactuize(**kwargs)
+        def fn(request: Request):
+            ...
+    else:
+        @cactuize(**kwargs)
+        def fn():
+            ...
+    return fn
+
+
+def neutral(fn):
+    spec = dict(fn._cactus["spec"])
+    spec["network"] = (spec["network"] or {}).get("mode")
+    spec["middlewares"] = [n.split(".")[-1] for n in spec["middlewares"]]
+    spec["middleware_groups"] = [[f.__name__ for f in m.members]
+                                 for m in fn._cactus_runtime["middlewares"] if hasattr(m, "members")]
+    return {k: v for k, v in spec.items() if v}
+
+
+class ContractTest(unittest.TestCase):
+    def test_cases(self):
+        cases = sorted(CASES.glob("*.json"))
+        self.assertTrue(cases)
+        for path in cases:
+            with self.subTest(path.stem):
+                case = json.loads(path.read_text())
+                self.assertEqual(neutral(declare(case["options"], case.get("raw", False))), case["neutral"])
+
+
+if __name__ == "__main__":
+    unittest.main()

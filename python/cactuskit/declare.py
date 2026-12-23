@@ -1,46 +1,17 @@
-"""
-The Cactus Library
+"""``cactuize`` and ``cactuize_controller``: declare what the platform runs."""
 
-Licensed under MIT - qerdinger @ 2026
-Hosted on GitHub : https://github.com/qerdinger/cactuskit
-
-As a matter of fact, the "cactuize" decorator name comes from an inspiration of @khalidbelk (https://github.com/khalidbelk)
-"""
-
-from enum import Enum, IntEnum
-from functools import wraps
 import inspect
-import time as tm
-import sys
-import json
-from typing import Union, Dict
+import warnings
+from enum import Enum
+from functools import wraps
 
-from .spec import Binding, Network, Optimize, Resources, http
+from .entries import Binding, http
 from .middleware import check_auth_signature, declared, flatten, require_shim
-from .web import Request, Response, context
+from .result import HttpStatus, make_res, to_response, unauthorized
+from .settings import Network, Optimize, Resources
+from .web import context
 
-# Constants
-DELIMITER = ";"
-SIZE_TYPE = int
-PAYLOAD_TYPE = Union[Dict, str]
 
-# HTTP Status
-class HttpStatus(IntEnum):
-    HTTP_OK = 200
-    HTTP_NOT_FOUND = 404
-
-    @classmethod
-    def HTTP_CUSTOM(cls, code: int) -> "HttpStatus":
-        return cls(code)
-
-    @classmethod
-    def _missing_(cls, value: int) -> "HttpStatus":
-        obj = int.__new__(cls, value)
-        obj._name_ = f"HTTP_CUSTOM_{value}"
-        obj._value_ = value
-        return obj
-
-# API Protocol & Method
 class ApiProtocol(Enum):
     HTTP = 0
     WS = 1
@@ -55,52 +26,6 @@ class ApiMethod(Enum):
     OPTIONS = 6
     ANY = 7
 
-# Response Object
-class CactusResponse:
-    def __init__(self, payload: PAYLOAD_TYPE, status_code: HttpStatus):
-        self._payload = payload
-        self._status_code = status_code
-        self._timestamp = tm.time()
-
-    def __repr__(self) -> str:
-        return DELIMITER.join([
-            f"Status={self.get_status_code()}",
-            f"PSize={self.get_payload_size()}b",
-            f"PHash={self.get_payload_hash()}",
-            f"Size={self.get_size()}b",
-            f"Time={self.get_timestamp():.3f}"
-        ])
-
-    def get_payload(self) -> PAYLOAD_TYPE:
-        return self._payload
-
-    def get_payload_size(self) -> SIZE_TYPE:
-        return sys.getsizeof(self._payload)
-
-    def get_size(self) -> SIZE_TYPE:
-        return sys.getsizeof(self)
-
-    def get_payload_hash(self) -> int:
-        if isinstance(self._payload, dict):
-            return hash(frozenset(self._payload.items()))
-        return hash(self._payload)
-
-    def get_status_code(self) -> HttpStatus:
-        return self._status_code
-
-    def get_timestamp(self) -> float:
-        return self._timestamp
-    
-class CactusEncoder(json.JSONEncoder):
-    def default(self, o):
-        if isinstance(o, CactusResponse):
-            return o.__dict__
-        return super().default(o)
-
-
-# Helpers
-UNAUTHORIZED = {"error": "authentication required"}
-
 
 def run_auth(auth):
     """Runs an auth check, handing it the request when it takes one."""
@@ -112,34 +37,25 @@ def takes_argument(fn) -> bool:
                for p in inspect.signature(fn).parameters.values())
 
 
-def make_res(payload: PAYLOAD_TYPE,
-             status_code: HttpStatus = HttpStatus.HTTP_OK) -> CactusResponse:
-    return CactusResponse(payload, status_code)
-
-def unauthorized() -> CactusResponse:
-    return make_res(dict(UNAUTHORIZED), HttpStatus.HTTP_CUSTOM(401))
-
-
-def to_response(result):
-    """What a function returned, as a response object."""
-    if isinstance(result, Response):
-        return result
-    if isinstance(result, PAYLOAD_TYPE):
-        return make_res(result)
-    if (
-        isinstance(result, tuple)
-        and len(result) == 2
-        and isinstance(result[0], HttpStatus)
-        and isinstance(result[1], PAYLOAD_TYPE)
-    ):
-        return make_res(result[1], status_code=result[0])
-    raise TypeError(f"Unsupported handler signature: {result!r}")
-
-
-# Function decorator (known as cactuize)
 def _ref(x) -> str:
     """Reference to another function: a callable or its name."""
     return x if isinstance(x, str) else getattr(x, "__qualname__", str(x))
+
+
+# Accepted, recorded, and not acted on by the platform yet.
+_RESERVED = ("exits", "on_error", "pre", "post", "then", "isolation", "optimize", "debug", "env",
+             "secrets", "labels", "websocket")
+
+
+def _warn_reserved(entries=None, network=None, **options):
+    unused = [k for k in _RESERVED if options.get(k)]
+    unused += [f"{b.kind} entries" for b in entries or [] if b.kind != "http"]
+    if _network(network) is not None and _network(network)["mode"] == "scoped":
+        unused.append("network scoped")
+    if unused:
+        # FutureWarning, unlike DeprecationWarning, is shown by default.
+        warnings.warn(f"cactuize: {', '.join(unused)}: not available on the platform yet, ignored",
+                      FutureWarning, stacklevel=3)
 
 
 def _refs(xs) -> list:
@@ -198,6 +114,10 @@ def cactuize(
     ``middlewares`` wrap the function, see ``cactuskit.middleware``. They run on
     the platform; calling the function directly, as a unit test does, skips them.
     """
+    _warn_reserved(entries=entries, websocket=protocol is ApiProtocol.WS, exits=exits, on_error=on_error, pre=pre, post=post, then=then,
+                   isolation=isolation, network=network, optimize=optimize, debug=debug, env=env,
+                   secrets=secrets, labels=labels)
+
     def decorator(func):
         sig = inspect.signature(func)
         raw = _takes_request(sig)
@@ -216,7 +136,7 @@ def cactuize(
             try:
                 bound = sig.bind(*args, **kwargs)
             except TypeError as e:
-                return None, make_res({"error": str(e)}, HttpStatus.HTTP_CUSTOM(500))
+                return None, make_res({"error": str(e)}, HttpStatus.HTTP_CUSTOM(400))
             bound.apply_defaults()
             return bound, None
 
@@ -249,11 +169,7 @@ def cactuize(
                 bound, refused = bind(args, kwargs)
                 if refused is not None:
                     return refused
-                try:
-                    result = func(*bound.args, **bound.kwargs)
-                except TypeError as e:
-                    return make_res({"error": str(e)}, HttpStatus.HTTP_CUSTOM(500))
-                return to_response(result)
+                return to_response(func(*bound.args, **bound.kwargs))
 
             @wraps(func)
             def wrapper(*args, **kwargs):
@@ -327,6 +243,7 @@ def cactuize_controller(
     ``@cactuize`` method is a function of the tree. Values set here are defaults
     inherited by every method (a method's own value wins).
     """
+    _warn_reserved(pre=pre, isolation=isolation, network=network, optimize=optimize)
     chain = declared(middlewares)
     if chain:
         require_shim("middlewares")
