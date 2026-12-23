@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { cactuize, http, parallel, type Context, type Middleware, type Options } from "../src/index.ts";
+
+const declaration = Symbol.for("cactus.declaration");
+const declared = (fn: unknown) => (fn as Record<symbol, any>)[declaration];
+
+test("a declared function is still callable", async () => {
+  const hello = cactuize({}, ({ name }: { name: string }) => ({ hello: name }));
+  assert.deepEqual(hello({ name: "ada" }, {} as Context), { hello: "ada" });
+  const web = cactuize({ raw: true }, async (request) => new Response(request.method));
+  assert.equal(await (await web(new Request("http://x"), {} as Context)).text(), "GET");
+});
+
+test("one handler can be declared twice", () => {
+  const handler = () => 1;
+  const a = cactuize({ warm: 1 }, handler);
+  const b = cactuize({ warm: 2 }, handler);
+  assert.deepEqual([declared(a).warm, declared(b).warm], [1, 2]);
+});
+
+test("wrong declarations fail at once", () => {
+  assert.throws(() => cactuize({} as Options, undefined as never), TypeError);
+  assert.throws(() => parallel(), TypeError);
+  assert.throws(() => parallel(() => 1), /named/);
+  const check = () => 1;
+  assert.throws(() => parallel(check, check), /several/);
+});
+
+test("a platform that would skip a check is refused", () => {
+  const pass: Middleware = (request, next) => next(request);
+  const declare = () => [cactuize({ middlewares: [pass] }, () => 1), cactuize({ auth: () => true }, () => 1)];
+  process.env.CACTUS_TARGET = "app.ts:fn";
+  try {
+    assert.throws(declare, /does not run middlewares/);
+    process.env.CACTUS_SHIM_FEATURES = "middlewares";
+    assert.throws(declare, /does not run auth/);
+    process.env.CACTUS_SHIM_FEATURES = "middlewares,auth";
+    declare();
+  } finally {
+    delete process.env.CACTUS_TARGET;
+    delete process.env.CACTUS_SHIM_FEATURES;
+  }
+});
+
+/** The neutral form of a declaration, as the platform's analyzer writes it. */
+function neutral(fn: unknown) {
+  const { method, path, entries, raw, middlewares, handler, maxConcurrency, renamedFrom, memory, cpu, timeout, ...same } =
+    declared(fn);
+  const routes = entries ?? [http(method ?? (raw ? "ANY" : "GET"), path ?? (raw ? "/{path...}" : "/"))];
+  const out: Record<string, unknown> = {
+    entries: routes.map((e: ReturnType<typeof http>) => ({
+      kind: e.kind,
+      params: { method: e.method.toUpperCase(), path: e.path, ...(raw ? { request: "raw" } : {}) },
+    })),
+    ...same,
+  };
+  const limits = Object.fromEntries(
+    Object.entries({ memory, cpu, timeout, max_concurrency: maxConcurrency }).filter(([, v]) => v !== undefined),
+  );
+  if (Object.keys(limits).length) out.resources = limits;
+  if (renamedFrom) out.renamed_from = renamedFrom;
+  if (middlewares) {
+    const names = (m: any) => (m.members ? m.members.map((f: any) => f.name) : [m.name]);
+    out.middlewares = middlewares.flatMap(names);
+    const groups = middlewares.filter((m: any) => m.members).map(names);
+    if (groups.length) out.middleware_groups = groups;
+  }
+  return out;
+}
+
+const cases = new URL("../../contract/cases/", import.meta.url);
+for (const file of readdirSync(cases)) {
+  test(`contract: ${file}`, () => {
+    const { options, raw, neutral: want } = JSON.parse(readFileSync(new URL(file, cases), "utf8"));
+    const { max_concurrency, renamed_from, entries, middlewares, ...rest } = options;
+    const named = (name: string): any => ({ [name]: () => undefined })[name];
+    const own: any = { ...rest };
+    if (max_concurrency) own.maxConcurrency = max_concurrency;
+    if (renamed_from) own.renamedFrom = renamed_from;
+    if (entries) own.entries = entries.map(([m, p]: [any, string]) => http(m, p));
+    if (middlewares) own.middlewares = middlewares.map((m: any) => (Array.isArray(m) ? parallel(...m.map(named)) : named(m)));
+    if (raw) own.raw = true;
+    assert.deepEqual(neutral(cactuize(own, () => undefined as never)), want);
+  });
+}
