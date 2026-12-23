@@ -16,7 +16,8 @@ import json
 from typing import Union, Dict
 
 from .spec import Binding, Network, Optimize, Resources, http
-from .web import Request, Response
+from .middleware import check_auth_signature, declared, flatten, require_shim
+from .web import Request, Response, context
 
 # Constants
 DELIMITER = ";"
@@ -98,17 +99,42 @@ class CactusEncoder(json.JSONEncoder):
 
 
 # Helpers
-def auth_required(auth_mthd) -> bool:
-    """
-    Returns True if authentication is required and failed.
-    """
-    if auth_mthd is None:
-        return False
-    return not bool(auth_mthd())
+UNAUTHORIZED = {"error": "authentication required"}
+
+
+def run_auth(auth):
+    """Runs an auth check, handing it the request when it takes one."""
+    return auth(context()) if takes_argument(auth) else auth()
+
+
+def takes_argument(fn) -> bool:
+    return any(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
+               for p in inspect.signature(fn).parameters.values())
+
 
 def make_res(payload: PAYLOAD_TYPE,
              status_code: HttpStatus = HttpStatus.HTTP_OK) -> CactusResponse:
     return CactusResponse(payload, status_code)
+
+def unauthorized() -> CactusResponse:
+    return make_res(dict(UNAUTHORIZED), HttpStatus.HTTP_CUSTOM(401))
+
+
+def to_response(result):
+    """What a function returned, as a response object."""
+    if isinstance(result, Response):
+        return result
+    if isinstance(result, PAYLOAD_TYPE):
+        return make_res(result)
+    if (
+        isinstance(result, tuple)
+        and len(result) == 2
+        and isinstance(result[0], HttpStatus)
+        and isinstance(result[1], PAYLOAD_TYPE)
+    ):
+        return make_res(result[1], status_code=result[0])
+    raise TypeError(f"Unsupported handler signature: {result!r}")
+
 
 # Function decorator (known as cactuize)
 def _ref(x) -> str:
@@ -166,6 +192,11 @@ def cactuize(
 
     ``protocol``/``method`` remain as sugar for a single HTTP entry; pass
     ``entries=[...]`` (see ``cactuskit.spec``) to declare several entry points.
+
+    ``auth`` is a check returning a truthy value when the call is allowed; it may
+    take the request. A refused call gets a 401 and the function does not run.
+    ``middlewares`` wrap the function, see ``cactuskit.middleware``. They run on
+    the platform; calling the function directly, as a unit test does, skips them.
     """
     def decorator(func):
         sig = inspect.signature(func)
@@ -176,56 +207,68 @@ def cactuize(
             for param in sig.parameters.values()
         )
 
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            if auth_required(auth):
-                return "Authentication required"
-
-            # args_mtable: arguments mapping table, two behaviours : 
-            # None: Meaning automatic mapper and  
-            if args_mtable is None:
-                if has_var_keyword:
-                    kwargs = kwargs
-                else:
-                    kwargs = {
-                        key: value
-                        for key, value in kwargs.items()
-                        if key in sig.parameters
-                    }
-            else:
-                kwargs = kwargs
-
+        def bind(args, kwargs):
+            """The bound arguments, or the response for arguments that do not fit."""
+            # Unknown fields of the input are dropped, unless the function takes
+            # **kwargs or an explicit args_mtable asks for all of them.
+            if args_mtable is None and not has_var_keyword:
+                kwargs = {k: v for k, v in kwargs.items() if k in sig.parameters}
             try:
                 bound = sig.bind(*args, **kwargs)
-                bound.apply_defaults()
             except TypeError as e:
-                return make_res({
-                    "error": f"{str(e)}"
-                }, HttpStatus.HTTP_CUSTOM(500))
+                return None, make_res({"error": str(e)}, HttpStatus.HTTP_CUSTOM(500))
+            bound.apply_defaults()
+            return bound, None
 
-            try:
-                result = func(*bound.args, **bound.kwargs)
-            except TypeError as e:
-                return make_res({
-                    "error": str(e)
-                }, HttpStatus.HTTP_CUSTOM(500))
+        if middleware is not None:
+            raise TypeError("middleware= never ran; use middlewares=[...]")
+        is_async = inspect.iscoroutinefunction(func)
+        check_auth_signature(auth, is_async)
 
-            if isinstance(result, Response):
-                return result
+        # ``call`` is the function without its auth check. The platform shim runs
+        # auth and the middlewares itself, then ``call``. Anyone else goes through
+        # ``wrapper``, which enforces auth, so the check cannot be skipped.
+        if is_async:
+            async def call(*args, **kwargs):
+                bound, refused = bind(args, kwargs)
+                if refused is not None:
+                    return refused
+                return to_response(await func(*bound.args, **bound.kwargs))
 
-            if isinstance(result, PAYLOAD_TYPE):
-                return make_res(result)
+            @wraps(func)
+            async def wrapper(*args, **kwargs):
+                if auth is not None:
+                    allowed = run_auth(auth)
+                    if inspect.isawaitable(allowed):
+                        allowed = await allowed
+                    if not allowed:
+                        return unauthorized()
+                return await call(*args, **kwargs)
+        else:
+            def call(*args, **kwargs):
+                bound, refused = bind(args, kwargs)
+                if refused is not None:
+                    return refused
+                try:
+                    result = func(*bound.args, **bound.kwargs)
+                except TypeError as e:
+                    return make_res({"error": str(e)}, HttpStatus.HTTP_CUSTOM(500))
+                return to_response(result)
 
-            if (
-                isinstance(result, tuple)
-                and len(result) == 2
-                and isinstance(result[0], HttpStatus)
-                and isinstance(result[1], PAYLOAD_TYPE)
-            ):
-                return make_res(result[1], status_code=result[0])
+            @wraps(func)
+            def wrapper(*args, **kwargs):
+                if auth is not None:
+                    allowed = run_auth(auth)
+                    if inspect.isawaitable(allowed):  # truthy, so it must never decide
+                        raise TypeError("an async auth check needs an async function")
+                    if not allowed:
+                        return unauthorized()
+                return call(*args, **kwargs)
 
-            raise TypeError(f"Unsupported handler signature: {result!r}")
-
+        chain = declared(middlewares)
+        if chain:
+            require_shim("middlewares")
+        wrapper._cactus_runtime = {"auth": auth, "middlewares": chain, "call": call}
         wrapper._is_declared = True
 
         if entries:
@@ -248,7 +291,7 @@ def cactuize(
                 "on_error": [b.to_dict() for b in (on_error or [])],
                 "pre": _refs(pre),
                 "post": _refs(post),
-                "middlewares": _refs(middlewares),
+                "middlewares": _refs(flatten(middlewares)),
                 "then": _refs(then),
                 "resources": resources.to_dict() if resources else None,
                 "concurrency": concurrency,
@@ -284,11 +327,16 @@ def cactuize_controller(
     ``@cactuize`` method is a function of the tree. Values set here are defaults
     inherited by every method (a method's own value wins).
     """
+    chain = declared(middlewares)
+    if chain:
+        require_shim("middlewares")
+
     def decorator(cls):
+        cls._cactus_middlewares = chain
         cls._cactus_controller = {
             "name": cls.__name__,
             "prefix": prefix if prefix is not None else cls.__name__.lower(),
-            "middlewares": _refs(middlewares),
+            "middlewares": _refs(flatten(middlewares)),
             "pre": _refs(pre),
             "resources": resources.to_dict() if resources else None,
             "isolation": isolation,

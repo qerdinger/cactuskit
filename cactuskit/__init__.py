@@ -52,6 +52,7 @@ __all__ += [
 	"graphql", "grpc", "http", "kafka", "queue", "response", "scoped", "webhook",
 ]
 
-from .web import Request, Response  # noqa: E402
+from .middleware import Parallel, parallel  # noqa: E402
+from .web import Request, Response, context  # noqa: E402
 
-__all__ += ["Request", "Response"]
+__all__ += ["Parallel", "Request", "Response", "context", "parallel"]
