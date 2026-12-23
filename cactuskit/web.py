@@ -9,8 +9,9 @@ itself and, by default, serves every method and path below its name. Returning a
 """
 
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 from urllib.parse import parse_qs
 
 Body = Union[bytes, str, dict, list, None]
@@ -25,6 +26,8 @@ class Request:
     headers: Mapping[str, str] = field(default_factory=dict)
     body: bytes = b""
     path_params: Mapping[str, str] = field(default_factory=dict)
+    # Values middlewares leave for the function, such as the loaded user.
+    state: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def query(self) -> Dict[str, List[str]]:
@@ -63,3 +66,18 @@ class Response:
         if kind and not any(k.lower() == "content-type" for k in headers):
             headers["Content-Type"] = kind
         return int(self.status), headers, data
+
+
+_current: ContextVar[Request] = ContextVar("cactus_request")
+
+
+def context() -> Request:
+    """
+    The request being served, for functions that take decoded input rather than
+    the request itself: ``context().state["load_user"]``. For those, ``body`` is
+    the input as JSON.
+    """
+    try:
+        return _current.get()
+    except LookupError:
+        raise RuntimeError("cactuskit.context() is only available while a request is served") from None
