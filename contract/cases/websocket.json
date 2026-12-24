@@ -1,0 +1,21 @@
+{
+  "description": "A WebSocket below the function's name. Every message is a call.",
+  "options": {
+    "websocket": true,
+    "path": "/{room}",
+    "timeout": "10s"
+  },
+  "neutral": {
+    "entries": [
+      {
+        "kind": "websocket",
+        "params": {
+          "path": "/{room}"
+        }
+      }
+    ],
+    "resources": {
+      "timeout": "10s"
+    }
+  }
+}

@@ -41,6 +41,13 @@ export interface Options {
   scopes?: string | readonly string[];
   /** Marks for other projects, which Cactus does not interpret. */
   attributes?: Attributes;
+  /**
+   * How long a reply to a `GET` is given again, such as `5m`. It is the same for every
+   * caller: the function only gets the headers named in `vary`.
+   */
+  cache?: string;
+  /** The request headers that a cached reply depends on, such as `accept-language`. */
+  vary?: string | readonly string[];
   /** A UUID that identifies the function whatever its name. */
   id?: string;
   /** The previous name of the function, so it keeps its history. */

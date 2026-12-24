@@ -49,6 +49,8 @@ def item(id: str):
 | `entries` | one or more `http(method, path)` | from `method` |
 | `resources` | `Resources(cpu, memory, timeout, max_concurrency)` | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept, such as `"5m"`, and the request headers it depends on | none |
+| `protocol`, `stateful` | `ApiProtocol.WS` serves a [WebSocket](#websockets); `stateful=True` gives each connection an instance | HTTP |
 | `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
 | `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
 | `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |
@@ -220,6 +222,86 @@ Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, 
 | `PY004` | unknown option | check the table above |
 | `PY005` | an option's value cannot be read | write it as a literal |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
+
+## Sending events and other streams
+
+A function that yields sends an event stream (Server-Sent Events), which browsers read with
+`EventSource`. Every value is one event: text as it is, anything else as JSON.
+
+```python
+import time
+from cactuskit import Resources, Response, ServerEvent, cactuize
+
+@cactuize(resources=Resources(timeout="15m"))
+def progress(job: str):
+    for percent in range(0, 101, 10):
+        yield ServerEvent({"job": job, "percent": percent}, event="progress", id=str(percent))
+        time.sleep(1)
+
+@cactuize()
+def export():
+    rows = (f"{n},{n * n}\n" for n in range(1000))
+    return Response(rows, headers={"content-type": "text/csv"})
+```
+
+`async def` works too. The status is sent before the first value, so check the input before you yield.
+
+The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
+instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
+the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
+## WebSockets
+
+With `protocol=ApiProtocol.WS`, connect, every message and disconnect are calls of the function. What it
+returns is sent to the client: `str` and `bytes` as they are, other values as JSON, nothing for `None`.
+`event.session` is a dict that lasts until the client leaves.
+
+```python
+from cactuskit import ApiProtocol, Response, SocketEvent, cactuize, cactus, websocket
+
+@cactuize(protocol=ApiProtocol.WS, entries=[websocket("/{room}")], network="cactus")
+def chat(event: SocketEvent):
+    if event.type == "connect":
+        if "name" not in event.query:
+            return Response("who are you?", status=400)  # refuses the client
+        event.session["name"] = event.query["name"]
+    elif event.type == "message":
+        line = f"{event.session['name']}: {event.message}"
+        for other in cactus.connections("chat"):
+            if other["id"] != event.connection:
+                cactus.send(other["id"], line)
+        return line
+```
+
+Between two messages no instance is held, so an idle client costs no container. Calls of one
+connection never overlap. The session is saved before the reply is sent, and only when the call
+succeeds. A failed call sends the client `{"error": {"code": ..., "message": ...}}` and the connection
+stays open.
+
+`cactus.connections`, `cactus.send` and `cactus.disconnect` reach the open connections of the same
+project and environment, from any function with `network="cactus"`. Sending to a client that left is a
+`CactusError` with status 404.
+
+With `stateful=True` one call has the whole connection, in an instance of its own. Use it when the state
+does not fit in a session, or when the function sends several messages at a time.
+
+```python
+from cactuskit import ApiProtocol, Resources, Socket, cactuize
+
+@cactuize(protocol=ApiProtocol.WS, stateful=True, resources=Resources(timeout="1h"))
+def counter(socket: Socket):
+    for count, message in enumerate(socket, 1):  # ends when the client leaves
+        socket.send(f"{count}: {message}")
+```
+
+In `async` code, use `async for`. `auth` runs at connect only, and middlewares cannot be used.
+
+The function's `timeout` limits the whole connection, so set one that is long enough. A function has 20
+stateful connections at most per environment by default (`websocket.max_stateful`).
+
+A browser cannot send a token when it opens a WebSocket, so it only reaches functions with
+`visibility` `public`. Every connection ends when Cactus restarts, so clients have to reconnect. The [platform's guide](https://github.com/cactus-platform/cactus/blob/main/docs/realtime.md)
+has the limits and close codes.
 
 ## Calling other functions
 

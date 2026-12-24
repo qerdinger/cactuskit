@@ -49,6 +49,8 @@ func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
 | `method`, `path` | the HTTP route | `GET`, `/` |
 | `memory`, `cpu`, `timeout`, `max_concurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
+| `cache`, `vary` | how long a reply to `GET` is kept (`5m`), and the request headers it depends on, with commas | none |
+| `websocket`, `stateful` | serves a [WebSocket](#websockets); `stateful=true` gives each connection an instance | off |
 | `network` | `isolated`, `cactus` to call other functions and Cactus, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call it: `public`, `project`, `private`, a pattern such as `shop/prod/*`, or a list | `public` |
 | `scopes` | what it may do on Cactus, such as `cactus.v1.project.list@*` | none |
@@ -184,6 +186,127 @@ available in Go yet. `isolation` is accepted and has no effect yet.
 | `GO007` | unsupported signature | see sections 3 and 5 |
 | `GO008` | two functions have the same name, ignoring case | rename one |
 | `GO009` | unknown or invalid option | check the table above |
+
+## Sending events and other streams
+
+A raw handler that flushes is sent in parts, as with any Go server. Browsers read an event stream
+(Server-Sent Events) with `EventSource`.
+
+```go
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
+//cactus:function timeout=15m
+func Progress(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	for percent := 0; percent <= 100; percent += 10 {
+		fmt.Fprintf(w, "event: progress\ndata: {\"percent\":%d}\n\n", percent)
+		w.(http.Flusher).Flush()
+		time.Sleep(time.Second)
+	}
+}
+```
+
+The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
+instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
+the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
+## WebSockets
+
+With `websocket=true`, connect, every message and disconnect are calls of the function. The `Message` it
+returns is sent to the client: a string or `[]byte` as it is, other values as JSON, nothing for `nil`.
+`Session` replaces what the connection remembers, until the client leaves.
+
+```go
+package app
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	cactuskit "github.com/qerdinger/cactuskit/go"
+)
+
+type member struct{ Name string }
+
+//cactus:function websocket=true path=/{room} network=cactus
+func Chat(ctx context.Context, event cactuskit.SocketEvent) (cactuskit.SocketReply, error) {
+	var reply cactuskit.SocketReply
+	var me member
+	if err := event.Remember(&me); err != nil {
+		return reply, err
+	}
+	switch event.Type {
+	case "connect":
+		me.Name = event.Query["name"]
+		if me.Name == "" {
+			return reply, cactuskit.Error(http.StatusBadRequest, errors.New("who are you?")) // refuses the client
+		}
+		reply.Session = me
+	case "message":
+		line := me.Name + ": " + event.String()
+		others, err := cactuskit.Connections(ctx, "Chat")
+		if err != nil {
+			return reply, err
+		}
+		for _, c := range others {
+			if c.ID != event.Connection {
+				_ = cactuskit.Send(ctx, c.ID, line) // that client may have left
+			}
+		}
+		reply.Message = line
+	}
+	return reply, nil
+}
+```
+
+Between two messages no instance is held, so an idle client costs no container. Calls of one
+connection never overlap. The session is saved before the reply is sent, and only when the call
+succeeds. A failed call sends the client `{"error": {"code": ..., "message": ...}}` and the connection
+stays open.
+
+`Connections`, `Send` and `Disconnect` reach the open connections of the same project and environment, from
+any function with `network=cactus`. Sending to a client that left is a `CallError` with status 404.
+
+With `stateful=true` one call has the whole connection, in an instance of its own. Use it when the state
+does not fit in a session, or when the function sends several messages at a time.
+
+```go
+package app
+
+import (
+	"context"
+	"fmt"
+
+	cactuskit "github.com/qerdinger/cactuskit/go"
+)
+
+//cactus:function websocket=true stateful=true timeout=1h
+func Counter(ctx context.Context, socket cactuskit.Socket) error {
+	for count := 1; ; count++ {
+		message, _, err := socket.Receive()
+		if err != nil {
+			return nil // the client left
+		}
+		if err := socket.Send(fmt.Sprintf("%d: %s", count, message)); err != nil {
+			return err
+		}
+	}
+}
+```
+
+The function's `timeout` limits the whole connection, so set one that is long enough. A function has 20
+stateful connections at most per environment by default (`websocket.max_stateful`).
+
+A browser cannot send a token when it opens a WebSocket, so it only reaches functions with
+`visibility` `public`. Every connection ends when Cactus restarts, so clients have to reconnect. The [platform's guide](https://github.com/cactus-platform/cactus/blob/main/docs/realtime.md)
+has the limits and close codes.
 
 ## Calling other functions
 

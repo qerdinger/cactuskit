@@ -3,10 +3,10 @@ import json
 import pathlib
 import unittest
 
-from cactuskit import ApiMethod, Request, Resources, cactuize, http, parallel
+from cactuskit import ApiMethod, ApiProtocol, Request, Resources, cactuize, http, parallel, websocket
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
-SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes")
+SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful")
 LIMITS = ("cpu", "memory", "timeout", "max_concurrency")
 
 
@@ -22,7 +22,11 @@ def declare(options, raw):
     limits = {k: options[k] for k in LIMITS if k in options}
     if limits:
         kwargs["resources"] = Resources(**limits)
-    if "entries" in options:
+    if "websocket" in options:
+        kwargs["protocol"] = ApiProtocol.WS
+        if "path" in options:
+            kwargs["entries"] = [websocket(options["path"])]
+    elif "entries" in options:
         kwargs["entries"] = [http(*e) for e in options["entries"]]
     elif "path" in options:
         kwargs["entries"] = [http(options["method"], options["path"])]
@@ -32,7 +36,11 @@ def declare(options, raw):
         kwargs["middlewares"] = [parallel(*map(middleware, m)) if isinstance(m, list) else middleware(m)
                                  for m in options["middlewares"]]
 
-    if raw:
+    if "websocket" in options:
+        @cactuize(**kwargs)
+        def fn(event):
+            ...
+    elif raw:
         @cactuize(**kwargs)
         def fn(request: Request):
             ...

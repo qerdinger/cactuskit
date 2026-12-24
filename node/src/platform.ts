@@ -69,12 +69,44 @@ async function call<T = unknown>(name: string, input: object = {}, options: { ti
   return request("POST", `/call/${parts.map(encodeURIComponent).join("/")}`, { json: input, timeout: options.timeout });
 }
 
+/** An open WebSocket. */
+export interface Connection {
+  readonly id: string;
+  readonly function: string;
+}
+
+/** The open WebSockets of the caller's own project and environment, of one function if it is named. */
+async function connections(name?: string): Promise<Connection[]> {
+  const found = await request<{ connections: Connection[] }>("GET", "/connections", { query: name ? { function: name } : undefined });
+  return found.connections;
+}
+
+/**
+ * Sends a message on a WebSocket: text and bytes as they are, other values as JSON.
+ * A connection that is gone is a `CactusError` with status 404.
+ */
+async function send(connection: string, message: unknown): Promise<void> {
+  const json =
+    message instanceof Uint8Array
+      ? { data: Buffer.from(message.buffer, message.byteOffset, message.byteLength).toString("base64") }
+      : { text: typeof message === "string" ? message : JSON.stringify(message) };
+  await request("POST", `/connections/${encodeURIComponent(connection)}`, { json });
+}
+
+/** Closes a WebSocket. */
+async function disconnect(connection: string, code = 1000, reason = ""): Promise<void> {
+  await request("DELETE", `/connections/${encodeURIComponent(connection)}`, { query: { code: String(code), reason } });
+}
+
 /**
  * Calls other functions, and Cactus itself. The function needs `network: "cactus"`.
  *
  *     await cactus.call("text-tools/prod/count", { text: "hello" });
  *
+ * It also reaches open WebSockets: `cactus.connections`, `cactus.send` and
+ * `cactus.disconnect`.
+ *
  * Cactus knows which function calls, and for which user, from the pass it hands over
  * with each call. The pass is sent to Cactus and nowhere else.
  */
-export const cactus = Object.freeze({ call, request });
+export const cactus = Object.freeze({ call, request, connections, send, disconnect });

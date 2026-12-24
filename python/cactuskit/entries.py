@@ -2,7 +2,7 @@
 Entry and exit points. Every builder returns a small immutable value that
 serializes to the language-neutral form consumed by the Cactus platform.
 
-Only ``http`` entries are served today; the others are reserved.
+Only ``http`` and ``websocket`` entries are served today; the others are reserved.
 """
 
 from dataclasses import dataclass, field
@@ -23,6 +23,9 @@ class Binding:
 
 def http(method: str, path: str = "/") -> Binding:
     return Binding("http", {"method": method.upper(), "path": path})
+
+def websocket(path: str = "/") -> Binding:
+    return Binding("websocket", {"path": path})
 
 def graphql(query: Optional[str] = None, mutation: Optional[str] = None) -> Binding:
     if (query is None) == (mutation is None):

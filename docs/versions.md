@@ -19,9 +19,11 @@ Each library follows [semantic versioning](https://semver.org) on its own, with 
 
 | Library | Since | Brings |
 |---|---|---|
+| Python 0.6 | contract 1 | caching, event streams, WebSockets |
 | Python 0.5 | contract 1 | visibility, scopes, attributes, calling Cactus |
 | Python 0.4 | contract 1 | async, middlewares, `auth` answering 401 |
 | Python 0.3 | | raw HTTP |
+| Node.js 0.3 | contract 1 | caching, event streams, WebSockets |
 | Node.js 0.2 | contract 1 | visibility, scopes, attributes, calling Cactus |
 | Node.js 0.1 | contract 1 | everything else in its guide |
 
