@@ -20,6 +20,7 @@ Two formats connect a language to the platform:
 | `max_concurrency` | calls at the same time; more get a 429 | unlimited |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
 | `cache`, `vary` | how long a reply to `GET` is kept (`5m`), and the request headers it depends on; the function gets no other header | none |
+| `websocket`, `stateful` | serves a WebSocket at `path`; `stateful` gives each connection an instance of its own | off |
 | `network` | `isolated`, `cactus` for Cactus alone, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call: `public`, `project`, `private`, patterns of functions, or a list | `public` |
 | `scopes` | what the function may do on Cactus: `action@pattern`, or `cactus.role.name@pattern` | none |
@@ -45,6 +46,10 @@ Two formats connect a language to the platform:
 - **In parts**: a response can be sent while the handler still writes it. Each language uses what is
   natural to it: an iterator, a `ReadableStream`, a flush. An event stream (`text/event-stream`) of
   values has a helper: text is sent as it is, anything else as JSON.
+- **WebSockets**: connect, every message and disconnect are ordinary calls, one at a time per
+  connection. What the handler returns is sent to the client. A `session`, any JSON object, lasts from
+  one call to the next, until the connection ends. With `stateful` one call has the whole connection:
+  it receives and sends as it likes, in an instance of its own, and its `timeout` limits all of it.
 - **Async** handlers are awaited, in languages that have them. An instance serves one call at a time.
 - **Errors**: a thrown error is a 500 with a generic message. Details only appear in debug mode.
 - **Logs**: whatever is printed is a log line of the current call and never corrupts a reply.
@@ -53,6 +58,10 @@ Two formats connect a language to the platform:
 
 A library has a helper to call other functions by name (`project/environment/function`, or `function`
 alone in the same project and environment) and to send requests to the Cactus API.
+
+It also has helpers to list, write to and close the open WebSockets of the caller's own project and
+environment: `GET /connections?function=`, `POST /connections/{id}` with `{"text"}` or `{"data"}` (base64),
+and `DELETE /connections/{id}?code=&reason=`.
 
 - The address is in `CACTUS_API`, which functions have with `network` `cactus` or `full`.
 - The proof of who calls is the event's `identity`, sent as `X-Cactus-Token`. It is only valid for the
@@ -72,6 +81,7 @@ alone in the same project and environment) and to send requests to the Cactus AP
     list winning; any other value is kept in the request's `state` under the middleware's name;
   - the handler runs only when every one lets the call through, and an exception is a 500;
   - a library and a shim that disagree about middlewares refuse to start. They are never skipped.
+- On a WebSocket, `auth` runs at connect only, and middlewares are refused.
 
 ## Reserved: named, not available yet
 
@@ -103,6 +113,28 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
   <- {"id": "1", "stream": {"status": 200, "header": {...}}}
   <- {"id": "1", "chunk": "text"}         or {"id": "1", "chunk64": "base64"}, 1 MiB at most
   <- {"id": "1", "status": 200, "payload": null, "error": null, "handler_ms": 1.2}
+  ```
+
+- A WebSocket function gets `"entry": "websocket"`, and what happened as its payload. `query` and `headers`
+  are only there at connect, `text` or `data` (base64) only for a message:
+
+  ```
+  -> {"id": "1", "entry": "websocket", "payload": {"type": "connect" | "message" | "disconnect",
+      "connection": "...", "text": "...", "session": {...}, "query": {...}, "headers": {...}}}
+  <- {"id": "1", "status": 200, "payload": ..., "session": {...}, "close": {"code": 1000, "reason": ""}}
+  ```
+
+  The reply has `session` only when it changed, `data` (base64) instead of a payload for a binary
+  message, and `close` to end the connection. A status of 400 or more at connect refuses the client.
+- A stateful one gets a single event, of type `connect`, and more lines during the call. A `stream` line
+  accepts the client. Each `chunk` or `chunk64` is one message, and the usual line ends the
+  connection. The 1 MiB limit of a part does not apply. Lines for a call that is over are ignored.
+
+  ```
+  <- {"id": "1", "stream": {"status": 101}}
+  -> {"id": "1", "message": {"text": "..."}}      or {"data": "base64"}
+  <- {"id": "1", "chunk": "text"}
+  -> {"id": "1", "close": {"code": 1000, "reason": ""}}      once the client left
   ```
 
 - `max_response` in an event is the largest response, in bytes, that is not sent in parts.

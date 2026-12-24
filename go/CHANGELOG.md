@@ -4,3 +4,5 @@
 
 - `WithStatus` and `Error` choose the response status.
 - `Call` calls another function, and `Request` the Cactus API.
+- `SocketEvent`, `SocketReply` and `Socket` serve WebSockets. `Connections`, `Send` and `Disconnect` reach
+  open ones.

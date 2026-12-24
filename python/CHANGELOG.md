@@ -7,6 +7,13 @@
 - `cache="5m"` keeps replies, and `vary` names the headers they depend on.
 - A function that yields answers with an event stream. `events(...)` and `ServerEvent` give more
   control, and `Response` takes an iterator, to send any other body in parts.
+- `protocol=ApiProtocol.WS` serves a WebSocket: every message is a call with a `SocketEvent`, and its
+  `session` lasts between them. With `stateful=True` one call has the whole connection, as a `Socket`.
+- `cactus.connections`, `cactus.send` and `cactus.disconnect` reach open WebSockets.
+
+### Changed
+
+- `protocol=ApiProtocol.WS` had no effect. Such a function now takes WebSockets, and no plain requests.
 
 ## 0.5.0
 

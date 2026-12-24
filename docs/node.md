@@ -57,6 +57,7 @@ export const item = cactuize(
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
 | `cache`, `vary` | how long a reply to `GET` is kept, such as `"5m"`, and the request headers it depends on | none |
+| `websocket`, `stateful` | serves a [WebSocket](#websockets); `stateful` gives each connection an instance | off |
 | `network` | `"isolated"`, `"cactus"` to call other functions and Cactus, or `"full"` for the internet as well | `"isolated"` |
 | `visibility` | who may call it: `"public"`, `"project"`, `"private"`, a pattern such as `"shop/prod/*"`, or a list | `"public"` |
 | `scopes` | what it may do on Cactus, such as `"cactus.v1.project.list@*"` | none |
@@ -205,7 +206,7 @@ test("hello", () => {
 
 ## 11. Limits and error codes
 
-Controllers, default exports, CommonJS declarations, streaming, Bun and Deno are not supported.
+Controllers, default exports, CommonJS declarations, Bun and Deno are not supported.
 `.jsx` and `.tsx` files are ignored.
 
 | Code | Problem | Fix |
@@ -250,6 +251,61 @@ A `Response` with a `ReadableStream` is sent in parts when its content type is `
 The function's `timeout` limits the whole stream, so set one that is long enough. An open stream holds an
 instance, and a function has 20 of them at most per environment by default (`stream.max_open`). When
 the client leaves, the instance is stopped. With `cache`, a reply is never sent in parts.
+
+## WebSockets
+
+With `websocket: true`, connect, every message and disconnect are calls of the function. What it returns
+is sent to the client: text and bytes as they are, other values as JSON, nothing for `undefined`.
+`session` is an object that lasts until the client leaves. Change its fields.
+
+```ts
+import { cactuize, cactus } from "cactuskit";
+
+export const chat = cactuize<{ name?: string }>(
+  { websocket: true, path: "/{room}", network: "cactus" },
+  async ({ type, connection, message, session, query }) => {
+    if (type === "connect") {
+      if (!query.name) return new Response("who are you?", { status: 400 }); // refuses the client
+      session.name = query.name;
+    }
+    if (type !== "message") return undefined;
+    const line = `${session.name}: ${message}`;
+    const others = (await cactus.connections("chat")).filter((c) => c.id !== connection);
+    await Promise.allSettled(others.map((c) => cactus.send(c.id, line)));
+    return line;
+  },
+);
+```
+
+Between two messages no instance is held, so an idle client costs no container. Calls of one
+connection never overlap. The session is saved before the reply is sent, and only when the call
+succeeds. A failed call sends the client `{"error": {"code": ..., "message": ...}}` and the connection
+stays open.
+
+`cactus.connections`, `cactus.send` and `cactus.disconnect` reach the open connections of the same
+project and environment, from any function with `network: "cactus"`. Sending to a client that left is a
+`CactusError` with status 404.
+
+With `stateful: true` one call has the whole connection, in an instance of its own. Use it when the state
+does not fit in a session, or when the function sends several messages at a time.
+
+```ts
+import { cactuize } from "cactuskit";
+
+export const counter = cactuize({ websocket: true, stateful: true, timeout: "1h" }, async (socket) => {
+  let count = 0;
+  for await (const message of socket) socket.send(`${++count}: ${message}`); // ends when the client leaves
+});
+```
+
+`auth` runs at connect only, and middlewares cannot be used.
+
+The function's `timeout` limits the whole connection, so set one that is long enough. A function has 20
+stateful connections at most per environment by default (`websocket.max_stateful`).
+
+A browser cannot send a token when it opens a WebSocket, so it only reaches functions with
+`visibility` `public`. Every connection ends when Cactus restarts, so clients have to reconnect. The [platform's guide](https://github.com/cactus-platform/cactus/blob/main/docs/realtime.md)
+has the limits and close codes.
 
 ## Calling other functions
 
