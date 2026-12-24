@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - `cache` keeps replies, and `vary` names the headers they depend on.
 - `events(...)` answers with an event stream of what an iterator yields, `ServerEvent` included.
