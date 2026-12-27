@@ -52,7 +52,9 @@ export const item = cactuize(
 | Option | Meaning | Default |
 |---|---|---|
 | `method`, `path` | the HTTP route | `GET`, `/` |
-| `triggers` | what starts it: several routes, instead of `method` and `path`. Formerly `entries` | |
+| `triggers` | what starts it: `http`, [`cron` and `queue`](#schedules-queues-and-workflows), instead of `method` and `path`. Formerly `entries` | |
+| `retries`, `onSuccess`, `onError` | about Runs: how often to try again, and where the result goes | `3` for a queue, else `0` |
+| `workflow` | the function asks for [steps](#schedules-queues-and-workflows) | `false` |
 | `raw` | the handler takes the request itself | `false` |
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
@@ -67,6 +69,26 @@ export const item = cactuize(
 | `id`, `renamedFrom` | keep a function's history through a rename | |
 
 Values are read without running your code, so write them out: `warm: 2`, not `warm: count`.
+
+### Groups
+
+With an object instead of a handler, `cactuize` declares a group of functions with common options.
+These are `Admin.list` and `Admin.remove`, served at `/admin/list` and `/admin/remove/{id}`:
+
+```ts
+import { cactuize, type AuthCheck } from "cactuskit";
+
+const isAdmin: AuthCheck = (request) => request.headers.get("x-api-key") === process.env.ADMIN_KEY;
+
+export const Admin = cactuize({ prefix: "admin", auth: isAdmin, memory: "256Mi" }, {
+  list: cactuize({}, () => ["ada"]),
+  remove: cactuize({ method: "DELETE", path: "/{id}", warm: 1 }, ({ id }: { id: string }) => ({ removed: id })),
+});
+```
+
+What a function says itself wins. The middlewares of the group run first, and attributes are merged.
+`prefix` is the group's name in lower case by default. What is about one function, such as `triggers`, is an
+error on a group. Functions of a group share no memory: each has instances of its own.
 
 ## 3. Inputs
 
@@ -206,24 +228,25 @@ test("hello", () => {
 
 ## 11. Limits and error codes
 
-Controllers, default exports, CommonJS declarations, Bun and Deno are not supported.
+Default exports, CommonJS declarations, Bun and Deno are not supported.
 `.jsx` and `.tsx` files are ignored.
 
 | Code | Problem | Fix |
 |---|---|---|
 | `JS001` | syntax error | fix the line given |
 | `JS002` | `middlewares` is not a list of names and `parallel(...)` groups | name the functions |
-| `JS003` | the function is not exported by name | `export const name = cactuize(...)` |
+| `JS003` | the function is not exported by name, or a member of a group is not declared | `export const name = cactuize(...)` |
 | `JS004` | unknown option | check the table above |
 | `JS005` | an option's value cannot be read | write it as a literal |
 | `JS006` | the name cannot be used | letters, digits and single underscores |
 | `JS007` | two functions have the same name, ignoring case | rename one |
-| `JS008` | `cactuize` does not get the options and one function | see section 2 |
+| `JS008` | `cactuize` does not get the options and one function or group | see section 2 |
 | `JS009` | the handler takes a `Request` without `raw: true` | add it |
 | `JS010` | TypeScript that Node.js cannot run | see section 1 |
 | `JS011` | an import names no file | write its path with the extension |
 | `JS012` | `package.json` is not valid, or its lockfile is missing | run `npm install` |
 | `JS013` | `import` in a project of type `commonjs` | `"type": "module"` |
+| `JS014` | the functions of a `chain` cannot be read | write their names out |
 | `CFG130` | `middlewares` in `cactus.yaml` | declare them in code |
 
 ## Sending events and other streams
@@ -320,3 +343,58 @@ export const report = cactuize({ network: "cactus" }, ({ text }: { text: string 
 A name without `/` is a function of the same project and environment. The other function has to accept
 the caller in its `visibility`. If it is in another project, the caller also needs the scope
 `cactus.v1.function.invoke@text-tools/prod/count`.
+
+## Schedules, queues and workflows
+
+```ts
+import { cactuize, cactus, chain, cron, http, parallel, queue } from "cactuskit";
+
+export const clean = cactuize({ triggers: [cron("0 3 * * *", "Europe/Paris")] }, () => undefined);
+
+export const send = cactuize(
+  { triggers: [queue("mail")], retries: 5, onError: [queue("alerts")] },
+  ({ to }: { to: string }, { run }) => console.log(`mail to ${to}, attempt ${run?.attempt}`),
+);
+
+export const order = cactuize({ network: "cactus", triggers: [http("POST")] }, async ({ to }: { to: string }) => ({
+  run: await cactus.enqueue("mail", { to }, { delay: 60 }),
+}));
+
+export const process = chain(["validate", "charge", parallel("sendReceipt", "updateStock")], {
+  triggers: [queue("orders")],
+});
+```
+
+Nobody waits for these: each is a Run, which Cactus tries again when it fails. `run` in the context tells a
+function which one it works for. Other functions are given by their names. In a chain, every function gets the
+result of the one before as its input.
+
+With `workflow: true` a function is a workflow itself. It runs again from the top after every step, so it must ask
+for the same steps each time, and do everything else in functions that it calls:
+
+```ts
+import { cactuize, http, step, StepError } from "cactuskit";
+
+export const buy = cactuize(
+  { workflow: true, triggers: [http("POST", "/")] },
+  async ({ id, amount }: { id: string; amount: number }) => {
+    const payment = await step.call("charge", { id }, { retries: 3 });
+    if (amount > 1000) await step.waitFor("approval", { timeout: "3d" });
+    try {
+      await step.call("ship", { id });
+    } catch (e) {
+      if (!(e instanceof StepError)) throw e;
+      await step.call("refund", { payment: payment.id });
+    }
+  },
+);
+```
+
+- A step begins when it is asked for, so `Promise.all` runs several at the same time.
+- Do not use `Promise.race` with steps: the next time, all that have ended look equally fast.
+- The workflow ends after all of its steps, also those that nobody awaits.
+- Do not wait for a timer, a file or a request between two steps: that belongs in a function.
+
+A workflow can also be a file in `workflows/`, with conditions, waits and error handling. `cactus.sendEvent(run, "approval",
+{ by: "ada" })` ends one of its waits. The [platform's documentation](https://github.com/cactus-platform/cactus/blob/main/docs/workflows.md)
+describes them.

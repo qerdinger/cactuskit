@@ -1,4 +1,4 @@
-import type { HttpEntry } from "./entries.ts";
+import type { Destination, HttpEntry, Trigger } from "./entries.ts";
 import type { AuthCheck, Middlewares } from "./middleware.ts";
 
 export type Method = "ANY" | "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
@@ -18,8 +18,12 @@ export interface Options {
   method?: Method;
   /** The path below the function's name, such as `/{id}`. `/` by default. */
   path?: string;
-  /** What starts the function: several routes, instead of `method` and `path`. */
-  triggers?: readonly HttpEntry[];
+  /**
+   * What starts the function, instead of `method` and `path`: `http`, `cron` and `queue`.
+   * Without `http` nobody but the project's own functions may call it, unless `visibility`
+   * says otherwise.
+   */
+  triggers?: readonly Trigger[];
   /** @deprecated The former name of `triggers`. */
   entries?: readonly HttpEntry[];
   /** Memory limit, such as `128Mi`. */
@@ -54,8 +58,33 @@ export interface Options {
   id?: string;
   /** The previous name of the function, so it keeps its history. */
   renamedFrom?: string;
+  /**
+   * How often a Run is tried again after an error: 3 times by default for a queue, never
+   * otherwise. The waits grow from 10 seconds to an hour.
+   */
+  retries?: number;
+  /** Queues and functions that get the result of a Run. */
+  onSuccess?: Destination | readonly Destination[];
+  /** Queues and functions that hear about a Run that finally failed. */
+  onError?: Destination | readonly Destination[];
+  /** The function is a workflow: it asks for steps with `step`, and always works for a Run. */
+  workflow?: boolean;
   /** Allows the call or not. A refused call is a 401 and nothing else runs. */
   auth?: AuthCheck;
   /** What runs around the function: a chain, in which `parallel(...)` groups checks. */
   middlewares?: Middlewares;
+}
+
+/**
+ * The options of a group of functions. Each is a default, and what a function says itself
+ * wins. The middlewares of the group run first, and attributes are merged.
+ */
+export interface GroupOptions
+  extends Pick<
+    Options,
+    | "visibility" | "scopes" | "auth" | "middlewares" | "attributes" | "network" | "warm"
+    | "memory" | "cpu" | "timeout" | "maxConcurrency" | "retries" | "onSuccess" | "onError"
+  > {
+  /** Where the functions are served: `/<prefix>/<function>`. The group's name in lower case by default. */
+  prefix?: string;
 }
