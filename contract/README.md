@@ -95,7 +95,7 @@ JSON as its body.
   - **At least once**: after a crash a Run may be tried again, with the same id. A function that must not do
     something twice records the id.
 - **Workflows** are several calls whose progress is saved. A file of `workflows/` is one, in every language. In code,
-  `chain(...)` takes functions, by themselves or by name, and `parallel(...)` groups. Each step has the name of its
+  `chain(...)`, which a language need not have, takes functions, by themselves or by name, and `parallel(...)` groups. Each step has the name of its
   function, with `_` for what is no letter or digit, and `_2` when the name is taken. It gets the result of the one
   before, and after a group an object with the result of each. The result of the last is that of the workflow.
   A chain is deployed under the name it is assigned to. It has triggers, `visibility`, `on_success`, `on_error`, `id`
@@ -111,7 +111,8 @@ JSON as its body.
     stopped is a flag, so that code which hides the signal changes nothing. After that no step is asked for.
   - The workflow ends after all steps that it began. A failure that nobody looked at counts then.
   - It must ask for every step again that it asked for before, with the same kind and target, or it fails with `replay_mismatch`.
-- **Controllers**: a class of functions, declared with the same word as a function. `prefix` is where they
+- **Controllers**: a class of functions, declared with the same word as a function. In Node.js it is an object of them, in Go
+  a type with a `//cactus:controller` comment. `prefix` is where they
   are served. `visibility`, `scopes`, `auth`, `resources`, `network`, `warm`, `retries`, `on_success` and
   `on_error` are defaults, and a
   value of the method wins. Middlewares of the class run first. Attributes are merged. An option that is
