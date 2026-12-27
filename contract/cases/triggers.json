@@ -1,7 +1,7 @@
 {
-  "description": "One function may serve several routes.",
+  "description": "Several triggers start one function.",
   "options": {
-    "entries": [
+    "triggers": [
       [
         "GET",
         "/"

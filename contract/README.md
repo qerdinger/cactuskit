@@ -72,8 +72,14 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 ## Extended: optional, and the same wherever it exists
 
-- **Several HTTP entries** on one function.
-- **Controllers**: a group of functions sharing a route prefix and defaults.
+- **`triggers`**: a list of what starts the function, instead of `method` and `path`. `entries` is its
+  former name, and still accepted; both together are an error.
+- **Controllers**: a class of functions, declared with the same word as a function. `prefix` is where they
+  are served. `visibility`, `scopes`, `auth`, `resources`, `network` and `warm` are defaults, and a
+  value of the method wins. Middlewares of the class run first. Attributes are merged. An option that is
+  about one function, such as `triggers`, is an error on a class, and `prefix` on a function.
+  - Only decorated methods are deployed, and one that is out of reach is reported, not skipped.
+  - Functions share no memory, not even methods of one class: each has instances of its own.
 - **`auth`**: a check that allows the call or not. A refused call is a 401, and nothing else runs.
 - **Middlewares**, in the function's own instance, after `auth` and before the handler:
   - *chained* ones take the request and `next`, in list order, and return a response;
@@ -85,9 +91,9 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 ## Reserved: named, not available yet
 
-Entries other than HTTP (`graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook`, `queue`), `exits`,
-`on_error`, `pre`, `post`, `then`, `isolation`, `optimize`, `network: scoped`, `debug`, `env`
-and `secrets`. New libraries do not offer them. One leaves this list when the platform
+The triggers `graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook` and `queue`, and `on_error`: a deploy with
+one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
+New libraries offer none of them. One leaves this list when the platform
 implements it and `cases/` covers it.
 
 ## Wire protocol
@@ -147,7 +153,8 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 
 `cases/*.json` pair a declaration with its neutral form. Every library that declares functions turns
 `options` into `neutral`; `raw` says the handler takes the request. In `middlewares`, a nested list
-is a parallel group. Empty fields are left out.
+is a parallel group. Empty fields are left out. With `class` the options are those of a class; languages
+without classes of functions skip the case.
 
 ## Versions
 

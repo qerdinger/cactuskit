@@ -1,0 +1,42 @@
+{
+  "description": "What a class says for its methods. In languages that have classes of functions.",
+  "class": true,
+  "options": {
+    "prefix": "admin",
+    "visibility": [
+      "private"
+    ],
+    "scopes": [
+      "cactus.v1.project.get"
+    ],
+    "network": "cactus",
+    "warm": 1,
+    "memory": "256Mi",
+    "middlewares": [
+      "logged"
+    ],
+    "attributes": {
+      "team": "core"
+    }
+  },
+  "neutral": {
+    "prefix": "admin",
+    "visibility": [
+      "private"
+    ],
+    "scopes": [
+      "cactus.v1.project.get"
+    ],
+    "network": "cactus",
+    "warm": 1,
+    "resources": {
+      "memory": "256Mi"
+    },
+    "middlewares": [
+      "logged"
+    ],
+    "attributes": {
+      "team": "core"
+    }
+  }
+}
