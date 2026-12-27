@@ -1,8 +1,8 @@
 """
-Entry and exit points. Every builder returns a small immutable value that
+Triggers, which start a function. Every builder returns a small immutable value that
 serializes to the language-neutral form consumed by the Cactus platform.
 
-Only ``http`` and ``websocket`` entries are served today; the others are reserved.
+Only ``http`` and ``websocket`` work today. The others are reserved: a deploy with one fails.
 """
 
 from dataclasses import dataclass, field
@@ -11,7 +11,7 @@ from typing import Dict, Optional
 
 @dataclass(frozen=True)
 class Binding:
-    """An entry or exit point declaration."""
+    """A trigger or a destination."""
     kind: str
     params: Dict[str, str] = field(default_factory=dict)
 
@@ -19,7 +19,7 @@ class Binding:
         return {"kind": self.kind, "params": dict(self.params)}
 
 
-# Entry points ---------------------------------------------------------------
+# Triggers ---------------------------------------------------------------
 
 def http(method: str, path: str = "/") -> Binding:
     return Binding("http", {"method": method.upper(), "path": path})
@@ -50,7 +50,7 @@ def webhook(target: str) -> Binding:
 def queue(name: str) -> Binding:
     return Binding("queue", {"name": name})
 
-# Exit points ----------------------------------------------------------------
+# Destinations ----------------------------------------------------------------
 
 def response() -> Binding:
     return Binding("response")

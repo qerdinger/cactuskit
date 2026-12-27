@@ -17,8 +17,8 @@ class RawHttpTest(unittest.TestCase):
         result = web(request=Request(path="/a"))
         self.assertEqual((result.status, result.body), (201, "/a"))
 
-    def test_explicit_entries_are_marked_raw(self):
-        @cactuize(entries=[http("put", "/{id}")])
+    def test_explicit_triggers_are_marked_raw(self):
+        @cactuize(triggers=[http("put", "/{id}")])
         def web(request: "Request"):
             return {}
 

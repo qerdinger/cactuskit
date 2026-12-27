@@ -1,4 +1,4 @@
-"""``cactuize`` and ``cactuize_controller``: declare what the platform runs."""
+"""``cactuize``: declares what the platform runs."""
 
 import inspect
 import warnings
@@ -43,13 +43,24 @@ def _ref(x) -> str:
 
 
 # Accepted, recorded, and not acted on by the platform yet.
-_RESERVED = ("exits", "on_error", "pre", "post", "then", "isolation", "optimize", "debug", "env",
-             "secrets")
+_RESERVED = ("on_error", "isolation", "optimize", "debug", "env", "secrets")
+# Recorded once, and never acted on.
+_REMOVED = ("exits", "then", "pre", "post")
+# What a class can say for its methods. The others are about one function.
+_OF_A_CLASS = ("prefix", "auth", "middlewares", "resources", "warm", "isolation", "network", "optimize", "visibility",
+               "scopes", "attributes")
 
 
-def _warn_reserved(entries=None, network=None, **options):
+def _refuse_removed(options):
+    for name in options:
+        if name in _REMOVED:
+            raise TypeError(f"{name}= never had an effect, and was removed")
+        raise TypeError(f"cactuize() got an unexpected keyword argument {name!r}")
+
+
+def _warn_reserved(triggers=None, network=None, **options):
     unused = [k for k in _RESERVED if options.get(k)]
-    unused += [f"{b.kind} entries" for b in entries or [] if b.kind not in ("http", "websocket")]
+    unused += [f"{b.kind} triggers" for b in triggers or [] if b.kind not in ("http", "websocket")]
     if _network(network) is not None and _network(network)["mode"] == "scoped":
         unused.append("network scoped")
     if unused:
@@ -87,13 +98,11 @@ def cactuize(
     middleware=None,
     args_mtable=None,
     *,
+    triggers=None,
     entries=None,
-    exits=None,
+    prefix=None,
     on_error=None,
-    pre=None,
-    post=None,
     middlewares=None,
-    then=None,
     resources: Resources = None,
     concurrency=None,
     warm=None,
@@ -111,13 +120,18 @@ def cactuize(
     vary=None,
     stateful=False,
     id=None,
-    renamed_from=None):
+    renamed_from=None,
+    **removed):
     """
-    Declares a function as a Cactus entrypoint.
-    Metadata is attached to the exported callable (wrapper).
+    Declares a function, or a class of functions.
 
-    ``protocol``/``method`` remain as sugar for a single HTTP entry; pass
-    ``entries=[...]`` (see ``cactuskit.spec``) to declare several entry points.
+    ``triggers`` say what starts the function, such as ``http("GET", "/{id}")``. ``method`` is
+    short for a single HTTP trigger on the path "/". ``entries`` is the former name of ``triggers``.
+
+    On a class, the options are what its decorated methods inherit: ``visibility``, ``scopes``,
+    ``auth``, ``resources``, ``network`` and ``warm`` are defaults, and a value of the method wins.
+    ``middlewares`` of the class run first, and ``attributes`` are merged. ``prefix`` is where its
+    functions are served, by default the name of the class. Only decorated methods are deployed.
 
     ``auth`` is a check returning a truthy value when the call is allowed; it may
     take the request. A refused call gets a 401 and the function does not run.
@@ -137,23 +151,36 @@ def cactuize(
     ``protocol=ApiProtocol.WS`` makes a WebSocket of the function, and ``stateful``
     gives every connection an instance of its own; see ``cactuskit.sockets``.
     """
+    given = {k: v for k, v in locals().items() if k != "removed" and v is not None}
+    if inspect.isclass(protocol) or inspect.isfunction(protocol):  # @cactuize without parentheses
+        return cactuize()(protocol)
+    _refuse_removed(removed)
     if labels is not None:
         raise TypeError("labels= never did anything; use attributes={...}")
-    _warn_reserved(entries=entries, exits=exits, on_error=on_error, pre=pre, post=post, then=then,
-                   isolation=isolation, network=network, optimize=optimize, debug=debug, env=env,
-                   secrets=secrets)
+    if triggers is not None and entries is not None:
+        raise TypeError("entries= is the former name of triggers=: use only triggers=[...]")
+    if entries is not None:
+        triggers = entries
+    if triggers is not None and not triggers:
+        raise TypeError("triggers= is empty: nothing would start the function")
+    _warn_reserved(triggers=triggers, on_error=on_error, isolation=isolation, network=network,
+                   optimize=optimize, debug=debug, env=env, secrets=secrets)
 
-    socket = protocol is ApiProtocol.WS or any(b.kind == "websocket" for b in entries or [])
+    socket = protocol is ApiProtocol.WS or any(b.kind == "websocket" for b in triggers or [])
     if stateful and not socket:
         raise TypeError("stateful= is for WebSockets: add protocol=ApiProtocol.WS")
     if socket:
-        if any(b.kind != "websocket" for b in entries or []):
-            raise TypeError("a WebSocket function has no other entries")
+        if any(b.kind != "websocket" for b in triggers or []):
+            raise TypeError("a WebSocket function has no other triggers")
         if middlewares:
             raise TypeError("middlewares run around requests; a WebSocket function has none")
         require_shim("websocket")
 
     def decorator(func):
+        if inspect.isclass(func):
+            return _declare_class(func, given)
+        if prefix is not None:
+            raise TypeError("prefix= is for classes; the path of a function is in its triggers")
         sig = inspect.signature(func)
         if socket and (len(sig.parameters) != (2 if "self" in sig.parameters else 1) or _takes_request(sig)):
             raise TypeError("a WebSocket function takes one argument: a "
@@ -184,6 +211,12 @@ def cactuize(
         is_async = inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
         check_auth_signature(auth, is_async)
 
+        def auth_of(args):
+            """The check of the function, or else that of the class of its ``self``."""
+            if auth is not None or "self" not in sig.parameters or not args:
+                return auth
+            return getattr(args[0], "_cactus_auth", None)
+
         # ``call`` is the function without its auth check. The platform shim runs
         # auth and the middlewares itself, then ``call``. Anyone else goes through
         # ``wrapper``, which enforces auth, so the check cannot be skipped.
@@ -197,8 +230,9 @@ def cactuize(
 
             @wraps(func)
             async def wrapper(*args, **kwargs):
-                if auth is not None:
-                    allowed = run_auth(auth)
+                check = auth_of(args)
+                if check is not None:
+                    allowed = run_auth(check)
                     if inspect.isawaitable(allowed):
                         allowed = await allowed
                     if not allowed:
@@ -213,8 +247,9 @@ def cactuize(
 
             @wraps(func)
             def wrapper(*args, **kwargs):
-                if auth is not None:
-                    allowed = run_auth(auth)
+                check = auth_of(args)
+                if check is not None:
+                    allowed = run_auth(check)
                     if inspect.isawaitable(allowed):  # truthy, so it must never decide
                         raise TypeError("an async auth check needs an async function")
                     if not allowed:
@@ -231,8 +266,8 @@ def cactuize(
             wrapper._cactus_runtime["socket"] = "stateful" if stateful else "calls"
         wrapper._is_declared = True
 
-        if entries:
-            entry_list = list(entries)
+        if triggers:
+            entry_list = list(triggers)
         elif socket:
             entry_list = [websocket("/")]
         else:
@@ -249,12 +284,8 @@ def cactuize(
             "middleware": middleware is not None,
             "spec": {
                 "entries": [b.to_dict() for b in entry_list],
-                "exits": [b.to_dict() for b in (exits or [])],
                 "on_error": [b.to_dict() for b in (on_error or [])],
-                "pre": _refs(pre),
-                "post": _refs(post),
                 "middlewares": _refs(flatten(middlewares)),
-                "then": _refs(then),
                 "resources": resources.to_dict() if resources else None,
                 "concurrency": concurrency,
                 "warm": warm,
@@ -280,37 +311,50 @@ def cactuize(
     return decorator
 
 
-def cactuize_controller(
-    prefix=None,
-    *,
-    middlewares=None,
-    pre=None,
-    resources: Resources = None,
-    isolation=None,
-    network=None,
-    optimize: Optimize = None):
-    """
-    Declares a class as a controller: the class name is the controller and each
-    ``@cactuize`` method is a function of the tree. Values set here are defaults
-    inherited by every method (a method's own value wins).
-    """
-    _warn_reserved(pre=pre, isolation=isolation, network=network, optimize=optimize)
-    chain = declared(middlewares)
+def _declare_class(cls, given):
+    """What ``cactuize`` does to a class. given are the options that have a value."""
+    unfit = [k for k, v in given.items() if k not in _OF_A_CLASS and v is not False and v is not ApiProtocol.HTTP]
+    if unfit:
+        raise TypeError(f"{', '.join(unfit)}: for the methods of a class, not for the class")
+    get = given.get
+    chain = declared(get("middlewares"))
     if chain:
         require_shim("middlewares")
+    auth = get("auth")
+    if auth is not None:
+        require_shim("class-auth")
+        for method in vars(cls).values():
+            runtime = getattr(method, "_cactus_runtime", None)
+            if runtime is not None and runtime["auth"] is None:
+                call = runtime["call"]
+                check_auth_signature(auth, inspect.iscoroutinefunction(call) or inspect.isasyncgenfunction(call))
+    cls._cactus_auth = staticmethod(auth) if auth is not None else None
+    cls._cactus_middlewares = chain
+    resources, optimize = get("resources"), get("optimize")
+    cls._cactus_controller = {
+        "name": cls.__name__,
+        "prefix": get("prefix") or cls.__name__.lower(),
+        "auth": auth is not None,
+        "middlewares": _refs(flatten(get("middlewares"))),
+        "resources": resources.to_dict() if resources else None,
+        "warm": get("warm"),
+        "isolation": get("isolation"),
+        "network": _network(get("network")),
+        "optimize": optimize.to_dict() if optimize else None,
+        "visibility": _listed(get("visibility")),
+        "scopes": _listed(get("scopes")),
+        "attributes": dict(get("attributes")) if get("attributes") else None,
+    }
+    return cls
+
+
+def cactuize_controller(prefix=None, **options):
+    """The former name of ``cactuize`` for a class."""
+    warnings.warn("cactuize_controller is now called cactuize: @cactuize(prefix=...)", DeprecationWarning, stacklevel=2)
 
     def decorator(cls):
-        cls._cactus_middlewares = chain
-        cls._cactus_controller = {
-            "name": cls.__name__,
-            "prefix": prefix if prefix is not None else cls.__name__.lower(),
-            "middlewares": _refs(flatten(middlewares)),
-            "pre": _refs(pre),
-            "resources": resources.to_dict() if resources else None,
-            "isolation": isolation,
-            "network": _network(network),
-            "optimize": optimize.to_dict() if optimize else None,
-        }
-        return cls
+        if not inspect.isclass(cls):
+            raise TypeError("cactuize_controller is for classes")
+        return cactuize(prefix=prefix, **options)(cls)
 
     return decorator

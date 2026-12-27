@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `@cactuize` on a class sets the defaults of its methods, now also `visibility`, `scopes`, `auth`, `warm` and
+  `attributes`. A check on a class needs a platform that runs it: others are refused.
+- `triggers=[...]` says what starts a function. `entries=` still works.
+- `@cactuize` works without parentheses.
+
+### Changed
+
+- `exits`, `then`, `pre` and `post` never had an effect, and are refused.
+
+### Deprecated
+
+- `@cactuize_controller`: use `@cactuize(prefix=...)`.
+
 ## 0.6.0
 
 ### Added

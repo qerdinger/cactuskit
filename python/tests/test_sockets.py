@@ -37,7 +37,7 @@ class DeclarationTest(unittest.TestCase):
 
         for message, options in {
             "stateful": {"stateful": True},
-            "no other entries": {"entries": [websocket("/"), http("GET", "/")]},
+            "no other triggers": {"triggers": [websocket("/"), http("GET", "/")]},
             "middlewares": {"protocol": ApiProtocol.WS, "middlewares": [parallel(check)]},
         }.items():
             with self.subTest(message), self.assertRaisesRegex(TypeError, message):

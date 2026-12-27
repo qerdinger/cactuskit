@@ -4,7 +4,7 @@ import unittest
 import warnings
 from unittest import mock
 
-from cactuskit import (Parallel, Request, Response, cactuize, cactuize_controller, context,
+from cactuskit import (Parallel, Request, Response, cactuize, context,
                        parallel)
 from cactuskit.web import _current
 
@@ -107,7 +107,7 @@ class MiddlewareTest(unittest.TestCase):
         self.assertEqual(fn._cactus_runtime["middlewares"], (Parallel((two,)), one))
 
     def test_controller(self):
-        @cactuize_controller(middlewares=[one])
+        @cactuize(middlewares=[one])
         class C:
             ...
 
@@ -124,7 +124,7 @@ class MiddlewareTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 cactuize(middlewares=[one])(two)
             with self.assertRaises(RuntimeError):
-                cactuize_controller(middlewares=[one])
+                cactuize(middlewares=[one])(type("Orders", (), {}))
             with mock.patch.dict(os.environ, {"CACTUS_SHIM_FEATURES": "middlewares"}):
                 cactuize(middlewares=[one])(two)
 
