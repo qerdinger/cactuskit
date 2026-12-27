@@ -65,6 +65,14 @@ def enqueue(queue: str, input: Optional[Mapping[str, Any]] = None, *, delay: Uni
     return request("POST", "/runs", json={"queue": queue, "input": dict(input or {}), "delay": seconds})["id"]
 
 
+def send_event(run: str, event: str, data: Any = None) -> None:
+    """
+    Sends an event to the Run of a workflow of the caller's own project and environment. The step
+    that waits for it, now or later, gets ``data`` as its result.
+    """
+    request("POST", f"/runs/{quote(run, safe='')}/events/{quote(event, safe='')}", json=data, data=b"null")
+
+
 def connections(function: Optional[str] = None) -> List[Dict[str, str]]:
     """
     The open WebSockets of the caller's own project and environment, of one function

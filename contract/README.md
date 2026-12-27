@@ -66,6 +66,9 @@ and `DELETE /connections/{id}?code=&reason=`.
 It has one more to put work in a queue of the same project and environment: `POST /runs` with `{"queue", "input",
 "delay"}`, the delay in seconds. The answer is `{"id"}`, that of the Run.
 
+And one to send an event to a workflow of that environment, which ends a wait: `POST /runs/{id}/events/{event}`, any
+JSON as its body.
+
 - The address is in `CACTUS_API`, which functions have with `network` `cactus` or `full`.
 - The proof of who calls is the event's `identity`, sent as `X-Cactus-Token`. It is only valid for the
   current call. The shim hands it to the library, not to the handler: in
@@ -91,6 +94,12 @@ It has one more to put work in a queue of the same project and environment: `POS
     Middlewares are refused.
   - **At least once**: after a crash a Run may be tried again, with the same id. A function that must not do
     something twice records the id.
+- **Workflows** are several calls whose progress is saved. A file of `workflows/` is one, in every language. In code,
+  `chain(...)` takes functions, by themselves or by name, and `parallel(...)` groups. Each step has the name of its
+  function, with `_` for what is no letter or digit, and `_2` when the name is taken. It gets the result of the one
+  before, and after a group an object with the result of each. The result of the last is that of the workflow.
+  A chain is deployed under the name it is assigned to. It has triggers, `visibility`, `on_success`, `on_error`, `id`
+  and `renamed_from`, and is started like a function: a request is answered with a 202 and `{"run"}`.
 - **Controllers**: a class of functions, declared with the same word as a function. `prefix` is where they
   are served. `visibility`, `scopes`, `auth`, `resources`, `network`, `warm`, `retries`, `on_success` and
   `on_error` are defaults, and a
@@ -180,7 +189,8 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 `cases/*.json` pair a declaration with its neutral form. Every library that declares functions turns
 `options` into `neutral`; `raw` says the handler takes the request. In `middlewares`, a nested list
 is a parallel group. Empty fields are left out. With `class` the options are those of a class; languages
-without classes of functions skip the case. With `runs` it is about Runs; languages that do not have them yet skip it.
+without classes of functions skip the case. With `chain` the options are those of a workflow, whose `steps` are functions
+and groups. With `runs` it is about Runs; languages that do not have them yet skip it.
 
 ## Versions
 

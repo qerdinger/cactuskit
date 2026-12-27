@@ -3,8 +3,8 @@ import json
 import pathlib
 import unittest
 
-from cactuskit import (ApiMethod, ApiProtocol, Request, Resources, cactuize, cron, function, http, parallel, queue,
-                       websocket)
+from cactuskit import (ApiMethod, ApiProtocol, Chain, Request, Resources, cactuize, chain, cron, function, http, parallel,
+                       queue, websocket)
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
 SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful",
@@ -66,7 +66,15 @@ def declare(options, raw, of_a_class=False):
     return fn
 
 
+def declare_chain(options):
+    steps = [parallel(*s) if isinstance(s, list) else s for s in options["steps"]]
+    given = {k: [trigger(t) for t in options[k]] for k in ("triggers", "on_success", "on_error") if k in options}
+    return chain(*steps, **given, **{k: options[k] for k in ("visibility", "id", "renamed_from") if k in options})
+
+
 def neutral(fn):
+    if isinstance(fn, Chain):
+        return {k: v for k, v in fn._cactus["spec"].items() if v}
     of_a_class = isinstance(fn, type)
     spec = dict(fn._cactus_controller if of_a_class else fn._cactus["spec"])
     spec["network"] = (spec["network"] or {}).get("mode")
@@ -86,7 +94,10 @@ class ContractTest(unittest.TestCase):
         for path in cases:
             with self.subTest(path.stem):
                 case = json.loads(path.read_text())
-                self.assertEqual(neutral(declare(case["options"], case.get("raw", False), case.get("class", False))), case["neutral"])
+                options = case["options"]
+                declared = (declare_chain(options) if case.get("chain")
+                            else declare(options, case.get("raw", False), case.get("class", False)))
+                self.assertEqual(neutral(declared), case["neutral"])
 
 
 if __name__ == "__main__":

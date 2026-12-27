@@ -30,13 +30,14 @@ from .runs import Run, current_run
 from .settings import Network, Optimize, Resources, scoped
 from .sockets import Socket, SocketEvent
 from .web import Request, Response, ServerEvent, context, events
+from .workflows import Chain, chain
 
 __version__ = "0.6.0"
 
 __all__ = [
-    "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusError", "CactusResponse", "HttpStatus",
-    "Network", "Optimize", "Parallel", "Request", "Resources", "Response", "Run", "ServerEvent", "Socket",
+    "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusError", "CactusResponse", "Chain",
+    "HttpStatus", "Network", "Optimize", "Parallel", "Request", "Resources", "Response", "Run", "ServerEvent", "Socket",
     "SocketEvent", "cactuize", "cactus",
-    "cactuize_controller", "cli", "context", "cron", "current_run", "events", "function", "graphql", "grpc", "http",
+    "cactuize_controller", "chain", "cli", "context", "cron", "current_run", "events", "function", "graphql", "grpc", "http",
     "kafka", "make_res", "parallel", "queue", "response", "scoped", "webhook", "websocket",
 ]

@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from cactuskit import Request, Run, cactuize, cactus, cron, current_run, http, queue, runs
+from cactuskit import Request, Run, cactuize, cactus, chain, cron, current_run, http, queue, runs, websocket
 
 
 class RunsTest(unittest.TestCase):
@@ -33,6 +33,22 @@ class RunsTest(unittest.TestCase):
         with mock.patch.object(cactus, "request", return_value={"id": "r1"}) as sent:
             self.assertEqual(cactus.enqueue("mail", {"to": "ada"}, delay=timedelta(minutes=2)), "r1")
         sent.assert_called_once_with("POST", "/runs", json={"queue": "mail", "input": {"to": "ada"}, "delay": 120})
+
+    def test_send_event(self):
+        with mock.patch.object(cactus, "request") as sent:
+            cactus.send_event("r1", "approval", {"by": "ada"})
+        self.assertEqual(sent.call_args.args, ("POST", "/runs/r1/events/approval"))
+        self.assertEqual(sent.call_args.kwargs["json"], {"by": "ada"})
+
+    def test_chain(self):
+        @cactuize()
+        def fn(): ...
+        self.assertEqual(chain(fn)._cactus["spec"]["workflow"]["steps"], [{"name": "fn", "call": "fn"}])
+        for args, options in (((), {}), ((5,), {}), ((chain("a"),), {}), (("a",), {"triggers": [websocket()]}), (("a",), {"auth": fn})):
+            with self.subTest((args, options)), self.assertRaises(TypeError):
+                chain(*args, **options)
+        with self.assertRaisesRegex(TypeError, "on the platform"):
+            chain("a")()
 
     def test_current_run(self):
         self.assertIsNone(current_run())

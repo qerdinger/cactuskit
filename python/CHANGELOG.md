@@ -11,6 +11,7 @@
 - `cron("0 3 * * *", "Europe/Paris")` and `queue("mail")` start a function, and `cactus.enqueue` puts work in a
   queue, now or after a `delay`. `retries`, `on_success` and `on_error` say what happens next, and
   `current_run()` tells which Run it is. They need a platform with a scheduler.
+- `chain("a", "b", parallel("c", "d"))` makes a workflow of functions, and `cactus.send_event` ends a wait of one.
 
 ### Changed
 

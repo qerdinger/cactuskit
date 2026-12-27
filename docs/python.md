@@ -334,3 +334,28 @@ def report(text: str):
 A name without `/` is a function of the same project and environment. The other function has to accept
 the caller in its `visibility`. If it is in another project, the caller also needs the scope
 `cactus.v1.function.invoke@text-tools/prod/count`.
+
+## Schedules, queues and workflows
+
+```python
+from cactuskit import cactuize, cactus, chain, cron, http, parallel, queue
+
+@cactuize(triggers=[cron("0 3 * * *", "Europe/Paris")])
+def clean(): ...
+
+@cactuize(triggers=[queue("mail")], retries=5, on_error=[queue("alerts")])
+def send(to: str): ...
+
+@cactuize(network="cactus", triggers=[http("POST")])
+def order(to: str):
+    return {"run": cactus.enqueue("mail", {"to": to}, delay=60)}
+
+process = chain("validate", "charge", parallel("send_receipt", "update_stock"), triggers=[queue("orders")])
+```
+
+Nobody waits for these: each is a Run, which Cactus tries again when it fails. `current_run()` tells a function
+which one it works for. In a chain, every function gets the result of the one before as its input.
+
+A workflow with conditions, waits and error handling is a file in `workflows/`. `cactus.send_event(run, "approval",
+{"by": "ada"})` ends one of its waits. The [platform's documentation](https://github.com/cactus-platform/cactus/blob/main/docs/workflows.md)
+describes them.
