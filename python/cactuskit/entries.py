@@ -2,7 +2,7 @@
 Triggers, which start a function. Every builder returns a small immutable value that
 serializes to the language-neutral form consumed by the Cactus platform.
 
-``http``, ``websocket``, ``cron`` and ``queue`` work today. The others are reserved: a deploy with one fails.
+``http``, ``websocket``, ``cron``, ``queue`` and ``webhook`` work today. The others are reserved: a deploy with one fails.
 A destination, ``queue`` or ``function``, is where the result of a Run goes.
 """
 
@@ -46,8 +46,14 @@ def cron(schedule: str, timezone: Optional[str] = None) -> Binding:
 def grpc(method: str) -> Binding:
     return Binding("grpc", {"method": method})
 
-def webhook(target: str) -> Binding:
-    return Binding("webhook", {"target": target})
+def webhook(provider: str, secret: str, path: str = "/") -> Binding:
+    """
+    Runs the function for what another service sends to POST ``path``, below the function's name, once its signature is checked.
+
+    ``provider`` is "github", "stripe" or "standard" (https://www.standardwebhooks.com), and ``secret`` the *name* of
+    the environment variable that has the secret. The function takes those it wants of ``payload``, ``event`` and ``delivery``.
+    """
+    return Binding("webhook", {"provider": provider, "secret": secret, "path": path})
 
 def queue(name: str) -> Binding:
     """Runs the function for what is put in a queue, see ``cactus.enqueue``. Also a destination."""

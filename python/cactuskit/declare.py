@@ -49,7 +49,7 @@ _REMOVED = ("exits", "then", "pre", "post")
 # What a class can say for its methods. The others are about one function.
 _OF_A_CLASS = ("prefix", "auth", "middlewares", "resources", "warm", "isolation", "network", "optimize", "visibility",
                "scopes", "attributes", "retries", "on_success", "on_error")
-_WORKING = ("http", "websocket", "cron", "queue")
+_WORKING = ("http", "websocket", "cron", "queue", "webhook")
 
 
 def _refuse_removed(options):
@@ -201,7 +201,7 @@ def cactuize(
 
     _check_retries(retries)
     succeeded, failed = _destinations("on_success", on_success), _destinations("on_error", on_error)
-    queued = [b.kind for b in triggers or [] if b.kind in ("cron", "queue")]
+    queued = [b.kind for b in triggers or [] if b.kind in ("cron", "queue", "webhook")]
     if queued:
         if middlewares:
             raise TypeError(f"middlewares run around requests, and would not run for a {queued[0]} trigger")

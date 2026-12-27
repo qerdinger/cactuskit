@@ -1,7 +1,10 @@
 export { events, ServerEvent } from "./events.ts";
 export { chain, type Chain, type ChainOptions } from "./chain.ts";
 export { cactuize, type Handler, type RawHandler } from "./declare.ts";
-export { cron, http, queue, type CronEntry, type Destination, type HttpEntry, type QueueEntry, type Trigger } from "./entries.ts";
+export {
+  cron, http, queue, webhook,
+  type CronEntry, type Destination, type HttpEntry, type QueueEntry, type Trigger, type Webhook, type WebhookEntry, type WebhookProvider,
+} from "./entries.ts";
 export {
   parallel,
   type AuthCheck,

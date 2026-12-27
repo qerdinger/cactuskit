@@ -85,7 +85,12 @@ JSON as its body.
   - `cron(schedule, timezone)`: five fields or `@daily` and the like, in UTC unless a time zone is named. The
     function has no required argument. A schedule does not overlap with itself, and runs once after a downtime.
   - `queue(name)`: the function takes what was put in the queue of its environment. A queue has one function.
-  - `retries`: how often a Run is tried again after an error: 3 by default for a queue, 0 otherwise. The waits
+  - `webhook(provider, secret, path)`: another service calls `POST` at the path, below the function's name. `provider` says how
+    it signs: `github`, `stripe`, or `standard` for [Standard Webhooks](https://www.standardwebhooks.com). `secret` is the name of the
+    environment variable with the secret, never the secret itself. The platform checks the signature, answers a 202 with `{"run"}` and starts the
+    function with `payload` (the body, any JSON), `event` (its type) and `delivery` (its id). The function declares those that it wants.
+    The same delivery starts one Run, however often it is sent.
+  - `retries`: how often a Run is tried again after an error: 3 by default for a queue and a webhook, 0 otherwise. The waits
     grow from 10 seconds to an hour. A 429 or 503 means busy, and is not counted.
   - `on_success`, `on_error`: a list of queues and functions of the same environment that get the result. On
     success the input is the result, or `{"result": ...}` when it is no object. On error it is
@@ -130,7 +135,7 @@ JSON as its body.
 
 ## Reserved: named, not available yet
 
-The triggers `graphql`, `cli`, `kafka`, `grpc` and `webhook`: a deploy with one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
+The triggers `graphql`, `cli`, `kafka` and `grpc`: a deploy with one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
 New libraries offer none of them. One leaves this list when the platform
 implements it and `cases/` covers it.
 
@@ -181,7 +186,7 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
   -> {"id": "1", "close": {"code": 1000, "reason": ""}}      once the client left
   ```
 
-- A Run gets `"entry"`: `cron`, `queue`, `step` when a workflow calls it, or `function` when it is a destination or was started by hand. `payload` is
+- A Run gets `"entry"`: `cron`, `queue`, `webhook`, `step` when a workflow calls it, or `function` when it is a destination or was started by hand. `payload` is
   the input, `{}` for `cron`. There is no `http`, and neither `auth` nor middlewares run. `run` tells about it,
   and the library hands it to the function:
 

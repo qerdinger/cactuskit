@@ -40,8 +40,8 @@ def chain(*steps, triggers=None, visibility=None, description=None, on_success=N
     if not steps:
         raise TypeError("chain() needs at least one function")
     for t in triggers or ():
-        if not isinstance(t, Binding) or t.kind not in ("http", "cron", "queue"):
-            raise TypeError(f"a chain starts with http, cron or queue triggers, not {t!r}")
+        if not isinstance(t, Binding) or t.kind not in ("http", "cron", "queue", "webhook"):
+            raise TypeError(f"a chain starts with http, cron, queue or webhook triggers, not {t!r}")
     return Chain({
         "entries": [t.to_dict() for t in triggers or ()],
         "visibility": _listed(visibility),

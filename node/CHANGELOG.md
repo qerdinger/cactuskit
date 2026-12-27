@@ -6,6 +6,7 @@
 - `cactuize(options, { ... })` declares a group of functions with common options and a `prefix`.
 - `cron(...)` and `queue(...)` start functions, with `retries`, `onSuccess` and `onError`. `context.run` tells about
   the Run, and `cactus.enqueue` puts work in a queue.
+- `webhook("github", "GITHUB_SECRET")` starts a function for what another service sends, once its signature is checked.
 - `chain([...])` declares a workflow of functions. With `workflow: true` a function is one itself, and asks for its
   steps with `step.call`, `step.waitFor` and `step.sleep`. `cactus.sendEvent` ends a wait.
 

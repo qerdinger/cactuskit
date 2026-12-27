@@ -4,13 +4,13 @@ import pathlib
 import unittest
 
 from cactuskit import (ApiMethod, ApiProtocol, Chain, Request, Resources, cactuize, chain, cron, function, http, parallel,
-                       queue, websocket)
+                       queue, webhook, websocket)
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
 SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful",
         "workflow",
         "retries")
-BUILDERS = {"cron": cron, "queue": queue, "function": function}
+BUILDERS = {"cron": cron, "queue": queue, "webhook": webhook, "function": function}
 LIMITS = ("cpu", "memory", "timeout", "max_concurrency")
 
 

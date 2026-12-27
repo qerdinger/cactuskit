@@ -53,7 +53,7 @@ export const item = cactuize(
 |---|---|---|
 | `method`, `path` | the HTTP route | `GET`, `/` |
 | `triggers` | what starts it: `http`, [`cron` and `queue`](#schedules-queues-and-workflows), instead of `method` and `path`. Formerly `entries` | |
-| `retries`, `onSuccess`, `onError` | about Runs: how often to try again, and where the result goes | `3` for a queue, else `0` |
+| `retries`, `onSuccess`, `onError` | about Runs: how often to try again, and where the result goes | `3` for a queue or a webhook, else `0` |
 | `workflow` | the function asks for [steps](#schedules-queues-and-workflows) | `false` |
 | `raw` | the handler takes the request itself | `false` |
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
@@ -368,6 +368,22 @@ export const process = chain(["validate", "charge", parallel("sendReceipt", "upd
 Nobody waits for these: each is a Run, which Cactus tries again when it fails. `run` in the context tells a
 function which one it works for. Other functions are given by their names. In a chain, every function gets the
 result of the one before as its input.
+
+A webhook starts a function too. Another service, such as GitHub, calls `POST /<function>` of an environment, and Cactus
+checks its signature with the secret in the environment variable that you name:
+
+```ts
+import { cactuize, webhook, type Webhook } from "cactuskit";
+
+export const onPush = cactuize(
+  { triggers: [webhook("github", "GITHUB_SECRET")] },
+  ({ event, payload }: Webhook<{ ref?: string }>) => console.log(event, payload.ref),
+);
+```
+
+The first argument is `github`, `stripe`, or `standard` for services that follow
+[Standard Webhooks](https://www.standardwebhooks.com). The function gets `payload`, `event`
+and `delivery`.
 
 With `workflow: true` a function is a workflow itself. It runs again from the top after every step, so it must ask
 for the same steps each time, and do everything else in functions that it calls:

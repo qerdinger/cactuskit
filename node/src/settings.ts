@@ -19,7 +19,7 @@ export interface Options {
   /** The path below the function's name, such as `/{id}`. `/` by default. */
   path?: string;
   /**
-   * What starts the function, instead of `method` and `path`: `http`, `cron` and `queue`.
+   * What starts the function, instead of `method` and `path`: `http`, `cron`, `queue` and `webhook`.
    * Without `http` nobody but the project's own functions may call it, unless `visibility`
    * says otherwise.
    */
@@ -59,7 +59,7 @@ export interface Options {
   /** The previous name of the function, so it keeps its history. */
   renamedFrom?: string;
   /**
-   * How often a Run is tried again after an error: 3 times by default for a queue, never
+   * How often a Run is tried again after an error: 3 times by default for a queue or a webhook, never
    * otherwise. The waits grow from 10 seconds to an hour.
    */
   retries?: number;

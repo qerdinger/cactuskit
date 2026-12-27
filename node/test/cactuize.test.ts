@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { cactuize, chain, cron, http, parallel, queue, type Context, type Middleware, type Options, type SocketEvent } from "../src/index.ts";
+import { cactuize, chain, cron, http, parallel, queue, webhook, type Context, type Middleware, type Options, type SocketEvent } from "../src/index.ts";
 
 const declaration = Symbol.for("cactus.declaration");
 const declared = (fn: unknown) => (fn as Record<symbol, any>)[declaration];
@@ -146,6 +146,7 @@ for (const file of readdirSync(cases)) {
     const made = (t: any): any => {
       if (Array.isArray(t)) return http(t[0], t[1]);
       if (t.cron) return cron(t.cron[0], t.cron[1]);
+      if (t.webhook) return webhook(t.webhook[0], t.webhook[1], t.webhook[2]);
       return t.queue ? queue([t.queue].flat()[0]) : t.function;
     };
     const own: any = { ...rest };

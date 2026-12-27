@@ -54,12 +54,12 @@ func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
 | `network` | `isolated`, `cactus` to call other functions and Cactus, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call it: `public`, `project`, `private`, a pattern such as `shop/prod/*`, or a list | `public` |
 | `scopes` | what it may do on Cactus, such as `cactus.v1.project.list@*` | none |
-| `retries`, `on_success`, `on_error` | about Runs: how often to try again, and [where the result goes](#schedules-queues-and-workflows) | `3` for a queue, else `0` |
+| `retries`, `on_success`, `on_error` | about Runs: how often to try again, and [where the result goes](#schedules-queues-and-workflows) | `3` for a queue or a webhook, else `0` |
 | `workflow` | `true` when the function asks for [steps](#schedules-queues-and-workflows) | `false` |
 | `id`, `renamed_from` | keep a function's history through a rename | |
 
 What starts the function can have lines of its own instead of `method` and `path`: `//cactus:http`,
-`//cactus:cron` and `//cactus:queue`, as many as needed.
+`//cactus:cron`, `//cactus:queue` and `//cactus:webhook`, as many as needed.
 
 ### Controllers
 
@@ -446,6 +446,26 @@ func Order(ctx context.Context, in Mail) (string, error) {
 
 Nobody waits for these: each is a Run, which Cactus tries again when it fails. `CurrentRun` tells a function which
 one it works for. `on_success` and `on_error` name functions, and queues as `queue:name`.
+
+A webhook starts a function too. Another service, such as GitHub, calls `POST /<function>` of an environment, and Cactus
+checks its signature with the secret in the environment variable that you name:
+
+```go
+type Push struct {
+	Event    string `json:"event"`
+	Delivery string `json:"delivery"`
+	Payload  struct {
+		Ref string `json:"ref"`
+	} `json:"payload"`
+}
+
+//cactus:function
+//cactus:webhook github GITHUB_SECRET
+func OnPush(ctx context.Context, in Push) (any, error) { return nil, nil }
+```
+
+The first word is `github`, `stripe`, or `standard` for services that follow
+[Standard Webhooks](https://www.standardwebhooks.com). A path may come last, `/` by default.
 
 With `workflow=true` a function is a workflow itself. It runs again from the top after every step, so it must ask
 for the same steps each time, and do everything else in functions that it calls. Such a project needs the module:

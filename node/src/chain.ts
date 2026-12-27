@@ -4,7 +4,7 @@ import type { Together } from "./middleware.ts";
 import type { Options } from "./settings.ts";
 
 export interface ChainOptions extends Pick<Options, "visibility" | "onSuccess" | "onError" | "id" | "renamedFrom"> {
-  /** What starts it: `http`, `cron` and `queue`. */
+  /** What starts it: `http`, `cron`, `queue` and `webhook`. */
   triggers?: readonly Trigger[];
   description?: string;
 }

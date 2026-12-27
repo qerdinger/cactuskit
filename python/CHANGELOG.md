@@ -12,6 +12,8 @@
   queue, now or after a `delay`. `retries`, `on_success` and `on_error` say what happens next, and
   `current_run()` tells which Run it is. They need a platform with a scheduler.
 - `chain("a", "b", parallel("c", "d"))` makes a workflow of functions, and `cactus.send_event` ends a wait of one.
+- `webhook("github", secret="GITHUB_SECRET")` starts a function for what another service sends, once its signature is
+  checked. It took a `target` before, and no platform accepted it.
 - `workflow=True` makes a workflow of a function, with `step.call`, `step.start`, `step.wait_for`, `step.sleep` and `StepError`.
 
 ### Changed
