@@ -1,0 +1,16 @@
+{
+  "description": "A webhook starts a function: who sends it, the variable with the secret, and a path below the function's name.",
+  "runs": true,
+  "options": {
+    "triggers": [
+      {"webhook": ["github", "GITHUB_SECRET"]},
+      {"webhook": ["stripe", "STRIPE_SECRET", "/stripe"]}
+    ]
+  },
+  "neutral": {
+    "entries": [
+      {"kind": "webhook", "params": {"provider": "github", "secret": "GITHUB_SECRET", "path": "/"}},
+      {"kind": "webhook", "params": {"provider": "stripe", "secret": "STRIPE_SECRET", "path": "/stripe"}}
+    ]
+  }
+}

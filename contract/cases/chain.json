@@ -1,0 +1,27 @@
+{
+  "description": "A workflow: every function gets the result of the one before, and those of a group run at once.",
+  "chain": true,
+  "runs": true,
+  "options": {
+    "steps": ["validate", "Shop.charge", ["send_email", "update_stock"], "validate"],
+    "triggers": [["POST", "/"], {"cron": ["@daily"]}],
+    "visibility": ["project"],
+    "on_error": [{"queue": "alerts"}]
+  },
+  "neutral": {
+    "entries": [{"kind": "http", "params": {"method": "POST", "path": "/"}}, {"kind": "cron", "params": {"schedule": "@daily"}}],
+    "visibility": ["project"],
+    "on_error": [{"kind": "queue", "params": {"name": "alerts"}}],
+    "workflow": {
+      "steps": [
+        {"name": "validate", "call": "validate"},
+        {"name": "Shop_charge", "call": "Shop.charge", "after": ["validate"], "input": "${steps.validate}"},
+        {"name": "send_email", "call": "send_email", "after": ["Shop_charge"], "input": "${steps.Shop_charge}"},
+        {"name": "update_stock", "call": "update_stock", "after": ["Shop_charge"], "input": "${steps.Shop_charge}"},
+        {"name": "validate_2", "call": "validate", "after": ["send_email", "update_stock"],
+         "input": {"send_email": "${steps.send_email}", "update_stock": "${steps.update_stock}"}}
+      ],
+      "output": "${steps.validate_2}"
+    }
+  }
+}

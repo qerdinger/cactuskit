@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `@cactuize` on a class sets the defaults of its methods, now also `visibility`, `scopes`, `auth`, `warm` and
+  `attributes`. A check on a class needs a platform that runs it: others are refused.
+- `triggers=[...]` says what starts a function. `entries=` still works.
+- `@cactuize` works without parentheses.
+- `cron("0 3 * * *", "Europe/Paris")` and `queue("mail")` start a function, and `cactus.enqueue` puts work in a
+  queue, now or after a `delay`. `retries`, `on_success` and `on_error` say what happens next, and
+  `current_run()` tells which Run it is. They need a platform with a scheduler.
+- `chain("a", "b", parallel("c", "d"))` makes a workflow of functions, and `cactus.send_event` ends a wait of one.
+- `webhook("github", secret="GITHUB_SECRET")` starts a function for what another service sends, once its signature is
+  checked. It took a `target` before, and no platform accepted it.
+- `workflow=True` makes a workflow of a function, with `step.call`, `step.start`, `step.wait_for`, `step.sleep` and `StepError`.
+
+### Changed
+
+- `exits`, `then`, `pre` and `post` never had an effect, and are refused.
+
+### Deprecated
+
+- `@cactuize_controller`: use `@cactuize(prefix=...)`.
+
 ## 0.6.0
 
 ### Added

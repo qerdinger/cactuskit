@@ -6,6 +6,8 @@ Call other functions, and Cactus itself:
     cactus.call("text-tools/prod/count", {"text": "hello"})
     cactus.call("count", {"text": "hello"})      # same project and environment
 
+    cactus.enqueue("mail", {"to": "ada"})        # a queue, same environment; nobody waits
+
     for c in cactus.connections("chat"):         # open WebSockets, same environment
         cactus.send(c["id"], {"news": "hello"})
 
@@ -21,10 +23,11 @@ import json as _json
 import os
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Mapping, Optional
+from datetime import timedelta
+from typing import Any, Dict, List, Mapping, Optional, Union
 from urllib.parse import quote, urlencode
 
-__all__ = ["CactusError", "call", "connections", "disconnect", "request", "send"]
+__all__ = ["CactusError", "call", "connections", "disconnect", "enqueue", "request", "send"]
 
 # The pass of the current call. The platform shim sets it; an instance serves one
 # call at a time.
@@ -50,6 +53,24 @@ _opener = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({
 def call(function: str, input: Optional[Mapping[str, Any]] = None, *, timeout: float = 30) -> Any:
     """Calls a function and returns its result."""
     return request("POST", _address(function), json=dict(input or {}), timeout=timeout)
+
+
+def enqueue(queue: str, input: Optional[Mapping[str, Any]] = None, *, delay: Union[float, timedelta] = 0) -> str:
+    """
+    Puts work in a queue of the caller's own project and environment, and returns the id of the
+    Run. It begins after ``delay``, in seconds. The function behind the queue acts for the
+    function that calls this, not for its user.
+    """
+    seconds = delay.total_seconds() if isinstance(delay, timedelta) else delay
+    return request("POST", "/runs", json={"queue": queue, "input": dict(input or {}), "delay": seconds})["id"]
+
+
+def send_event(run: str, event: str, data: Any = None) -> None:
+    """
+    Sends an event to the Run of a workflow of the caller's own project and environment. The step
+    that waits for it, now or later, gets ``data`` as its result.
+    """
+    request("POST", f"/runs/{quote(run, safe='')}/events/{quote(event, safe='')}", json=data, data=b"null")
 
 
 def connections(function: Optional[str] = None) -> List[Dict[str, str]]:

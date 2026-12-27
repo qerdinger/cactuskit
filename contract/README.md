@@ -63,6 +63,12 @@ It also has helpers to list, write to and close the open WebSockets of the calle
 environment: `GET /connections?function=`, `POST /connections/{id}` with `{"text"}` or `{"data"}` (base64),
 and `DELETE /connections/{id}?code=&reason=`.
 
+It has one more to put work in a queue of the same project and environment: `POST /runs` with `{"queue", "input",
+"delay"}`, the delay in seconds. The answer is `{"id"}`, that of the Run.
+
+And one to send an event to a workflow of that environment, which ends a wait: `POST /runs/{id}/events/{event}`, any
+JSON as its body.
+
 - The address is in `CACTUS_API`, which functions have with `network` `cactus` or `full`.
 - The proof of who calls is the event's `identity`, sent as `X-Cactus-Token`. It is only valid for the
   current call. The shim hands it to the library, not to the handler: in
@@ -72,8 +78,52 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 ## Extended: optional, and the same wherever it exists
 
-- **Several HTTP entries** on one function.
-- **Controllers**: a group of functions sharing a route prefix and defaults.
+- **`triggers`**: a list of what starts the function, instead of `method` and `path`. `entries` is its
+  former name, and still accepted; both together are an error.
+- **Queued triggers** start a function without anyone waiting. Each occurrence is a *Run*, which lasts until it
+  succeeds or finally fails:
+  - `cron(schedule, timezone)`: five fields or `@daily` and the like, in UTC unless a time zone is named. The
+    function has no required argument. A schedule does not overlap with itself, and runs once after a downtime.
+  - `queue(name)`: the function takes what was put in the queue of its environment. A queue has one function.
+  - `webhook(provider, secret, path)`: another service calls `POST` at the path, below the function's name. `provider` says how
+    it signs: `github`, `stripe`, or `standard` for [Standard Webhooks](https://www.standardwebhooks.com). `secret` is the name of the
+    environment variable with the secret, never the secret itself. The platform checks the signature, answers a 202 with `{"run"}` and starts the
+    function with `payload` (the body, any JSON), `event` (its type) and `delivery` (its id). The function declares those that it wants.
+    The same delivery starts one Run, however often it is sent.
+  - `retries`: how often a Run is tried again after an error: 3 by default for a queue and a webhook, 0 otherwise. The waits
+    grow from 10 seconds to an hour. A 429 or 503 means busy, and is not counted.
+  - `on_success`, `on_error`: a list of queues and functions of the same environment that get the result. On
+    success the input is the result, or `{"result": ...}` when it is no object. On error it is
+    `{"error": {"code", "message"}, "function", "run", "input"}`.
+  - A function without a request trigger is `private` by default. `auth` is about requests and does not run.
+    Middlewares are refused.
+  - **At least once**: after a crash a Run may be tried again, with the same id. A function that must not do
+    something twice records the id.
+- **Workflows** are several calls whose progress is saved. A file of `workflows/` is one, in every language. In code,
+  `chain(...)`, which a language need not have, takes functions, by themselves or by name, and `parallel(...)` groups. Each step has the name of its
+  function, with `_` for what is no letter or digit, and `_2` when the name is taken. It gets the result of the one
+  before, and after a group an object with the result of each. The result of the last is that of the workflow.
+  A chain is deployed under the name it is assigned to. It has triggers, `visibility`, `on_success`, `on_error`, `id`
+  and `renamed_from`, and is started like a function: a request is answered with a 202 and `{"run"}`.
+- **`workflow`**: the function is a workflow itself, and asks for steps while it runs: call a function, start one
+  without waiting for it, wait for an event, sleep. It stops when it needs a result that is not there yet, and later runs
+  again from the top. Its default method is `POST`, and `auth`, middlewares, `cache`, raw requests and WebSockets are
+  errors. `replays/` has cases.
+  - A step has a name: one that is given, or its function or event with `_` for what is no letter or digit, or `sleep`. When
+    it is taken, `_2`, `_3` and so on follow.
+  - A failed step is an error of its own kind in the language. When nobody catches it, the workflow fails for good.
+  - What stops the function does not look like an error to user code, as far as the language allows. Whether it
+    stopped is a flag, so that code which hides the signal changes nothing. After that no step is asked for.
+  - The workflow ends after all steps that it began. A failure that nobody looked at counts then.
+  - It must ask for every step again that it asked for before, with the same kind and target, or it fails with `replay_mismatch`.
+- **Controllers**: a class of functions, declared with the same word as a function. In Node.js it is an object of them, in Go
+  a type with a `//cactus:controller` comment. `prefix` is where they
+  are served. `visibility`, `scopes`, `auth`, `resources`, `network`, `warm`, `retries`, `on_success` and
+  `on_error` are defaults, and a
+  value of the method wins. Middlewares of the class run first. Attributes are merged. An option that is
+  about one function, such as `triggers`, is an error on a class, and `prefix` on a function.
+  - Only decorated methods are deployed, and one that is out of reach is reported, not skipped.
+  - Functions share no memory, not even methods of one class: each has instances of its own.
 - **`auth`**: a check that allows the call or not. A refused call is a 401, and nothing else runs.
 - **Middlewares**, in the function's own instance, after `auth` and before the handler:
   - *chained* ones take the request and `next`, in list order, and return a response;
@@ -85,9 +135,8 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 ## Reserved: named, not available yet
 
-Entries other than HTTP (`graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook`, `queue`), `exits`,
-`on_error`, `pre`, `post`, `then`, `isolation`, `optimize`, `network: scoped`, `debug`, `env`
-and `secrets`. New libraries do not offer them. One leaves this list when the platform
+The triggers `graphql`, `cli`, `kafka` and `grpc`: a deploy with one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
+New libraries offer none of them. One leaves this list when the platform
 implements it and `cases/` covers it.
 
 ## Wire protocol
@@ -137,6 +186,28 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
   -> {"id": "1", "close": {"code": 1000, "reason": ""}}      once the client left
   ```
 
+- A Run gets `"entry"`: `cron`, `queue`, `webhook`, `step` when a workflow calls it, or `function` when it is a destination or was started by hand. `payload` is
+  the input, `{}` for `cron`. There is no `http`, and neither `auth` nor middlewares run. `run` tells about it,
+  and the library hands it to the function:
+
+  ```
+  -> {"id": "1", "entry": "queue", "payload": {...}, "run": {"id": "...", "attempt": 1, "queue": "mail"}}
+  -> {"id": "2", "entry": "cron", "payload": {}, "run": {"id": "...", "attempt": 1, "scheduled_at": "2026-06-01T03:00:00Z"}}
+  ```
+
+- A workflow in code also gets `workflow`, with its steps so far in the order they began. `state` is `running`, `succeeded` or `failed`.
+  It answers with `suspended` and the new steps when it stopped, even if there are none. `final` says that trying again changes nothing:
+
+  ```
+  -> {"id": "1", "entry": "function", "payload": {...}, "run": {...}, "workflow": {"steps": [
+      {"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {...}},
+      {"name": "approval", "kind": "wait", "target": "approval", "state": "failed", "error": {"code", "message"}}]}}
+  <- {"id": "1", "status": 200, "payload": null, "suspended": true, "steps": [
+      {"name": "ship", "kind": "call", "target": "ship", "input": {...}, "retries": 3},
+      {"name": "ok", "kind": "wait", "target": "ok", "timeout": 3600}, {"name": "sleep", "kind": "sleep", "timeout": 60}]}
+  <- {"id": "1", "status": 500, "payload": null, "final": true, "error": {"code": "replay_mismatch", "message": "..."}}
+  ```
+
 - `max_response` in an event is the largest response, in bytes, that is not sent in parts.
 - An error is `{"code", "message", "stack"}`, with the stack in debug mode only.
 - After a call's last log line and before its reply, the shim writes `\x1fcactus-done <id>` to
@@ -147,7 +218,9 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 
 `cases/*.json` pair a declaration with its neutral form. Every library that declares functions turns
 `options` into `neutral`; `raw` says the handler takes the request. In `middlewares`, a nested list
-is a parallel group. Empty fields are left out.
+is a parallel group. Empty fields are left out. With `class` the options are those of a class; languages
+without classes of functions skip the case. With `chain` the options are those of a workflow, whose `steps` are functions
+and groups. With `runs` it is about Runs; languages that do not have them yet skip it.
 
 ## Versions
 

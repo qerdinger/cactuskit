@@ -34,7 +34,7 @@ def create(order: dict):
     return {"created": order}
 
 @cactuize(
-    entries=[http("GET", "/{id}"), http("DELETE", "/{id}")],
+    triggers=[http("GET", "/{id}"), http("DELETE", "/{id}")],
     resources=Resources(memory="256Mi", cpu="500m", timeout="5s", max_concurrency=10),
     warm=1,
     network="full",
@@ -46,7 +46,7 @@ def item(id: str):
 | Option | Meaning | Default |
 |---|---|---|
 | `method` | one HTTP method, served at `/` | `GET` |
-| `entries` | one or more `http(method, path)` | from `method` |
+| `triggers` | what starts it: one or more `http(method, path)`. Formerly `entries` | from `method` |
 | `resources` | `Resources(cpu, memory, timeout, max_concurrency)` | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
 | `cache`, `vary` | how long a reply to `GET` is kept, such as `"5m"`, and the request headers it depends on | none |
@@ -61,17 +61,35 @@ def item(id: str):
 
 Values are read without running your code, so write them out: `warm=2`, not `warm=COUNT`.
 
-A class groups functions under a prefix. `Orders.get` is served at `/orders/{id}`:
+### Classes
+
+A class groups functions under a prefix, and sets their defaults. `Orders.get` is served at
+`/orders/{id}`, and only the functions of the same project may call it:
 
 ```python
-from cactuskit import cactuize_controller
-
-@cactuize_controller(prefix="orders", resources=Resources(memory="256Mi"))
+@cactuize(prefix="orders", visibility="project", resources=Resources(memory="256Mi"))
 class Orders:
-    @cactuize(entries=[http("GET", "/{id}")])
+    @cactuize(triggers=[http("GET", "/{id}")])
     def get(self, id: str):
         return {"id": id}
+
+    @cactuize(visibility="private")
+    def recount(self):
+        return {}
 ```
+
+| Option of the class | What a method gets |
+|---|---|
+| `prefix` | the path its functions are below; the name of the class by default |
+| `visibility`, `scopes`, `auth`, `resources`, `network`, `warm` | a default: its own value wins |
+| `middlewares` | they run first, then its own |
+| `attributes` | merged with its own, whose keys win |
+
+Every other option belongs on a method. Only decorated methods are deployed, and the class has to be
+decorated too. The deploy warns about a method that more callers reach than the class says.
+
+Each method is a function with instances of its own: methods share no memory, so `self.count = 1` in one is
+not seen by another. `@cactuize_controller` is the former name of the decorator of a class.
 
 ## 3. Inputs
 
@@ -211,7 +229,7 @@ Use `asyncio.run(...)` for async ones.
 
 ## 11. Limits and error codes
 
-Not available yet: entries other than HTTP, `exits`, `on_error`, `pre`, `post`, `then`, `isolation`,
+Not available yet: triggers other than HTTP and WebSockets, `on_error`, `isolation`,
 `optimize`, `scoped(...)` networks, `debug`, `env`, `secrets`. Using one warns.
 
 | Code | Problem | Fix |
@@ -259,7 +277,7 @@ returns is sent to the client: `str` and `bytes` as they are, other values as JS
 ```python
 from cactuskit import ApiProtocol, Response, SocketEvent, cactuize, cactus, websocket
 
-@cactuize(protocol=ApiProtocol.WS, entries=[websocket("/{room}")], network="cactus")
+@cactuize(protocol=ApiProtocol.WS, triggers=[websocket("/{room}")], network="cactus")
 def chat(event: SocketEvent):
     if event.type == "connect":
         if "name" not in event.query:
@@ -316,3 +334,59 @@ def report(text: str):
 A name without `/` is a function of the same project and environment. The other function has to accept
 the caller in its `visibility`. If it is in another project, the caller also needs the scope
 `cactus.v1.function.invoke@text-tools/prod/count`.
+
+## Schedules, queues and workflows
+
+```python
+from cactuskit import cactuize, cactus, chain, cron, http, parallel, queue
+
+@cactuize(triggers=[cron("0 3 * * *", "Europe/Paris")])
+def clean(): ...
+
+@cactuize(triggers=[queue("mail")], retries=5, on_error=[queue("alerts")])
+def send(to: str): ...
+
+@cactuize(network="cactus", triggers=[http("POST")])
+def order(to: str):
+    return {"run": cactus.enqueue("mail", {"to": to}, delay=60)}
+
+process = chain("validate", "charge", parallel("send_receipt", "update_stock"), triggers=[queue("orders")])
+```
+
+Nobody waits for these: each is a Run, which Cactus tries again when it fails. `current_run()` tells a function
+which one it works for. In a chain, every function gets the result of the one before as its input.
+
+A webhook starts a function too. Another service, such as GitHub, calls `POST /<function>` of an environment, and Cactus
+checks its signature with the secret in the environment variable that you name:
+
+```python
+from cactuskit import cactuize, webhook
+
+@cactuize(triggers=[webhook("github", secret="GITHUB_SECRET")])
+def on_push(payload: dict, event: str): ...
+```
+
+The first argument is `github`, `stripe`, or `standard` for services that follow
+[Standard Webhooks](https://www.standardwebhooks.com). The function declares those it wants of
+`payload`, `event` and `delivery`.
+
+With `workflow=True` a function is a workflow itself. It runs again from the top after every step, so it must ask
+for the same steps each time, and do everything else in functions that it calls:
+
+```python
+from cactuskit import StepError, cactuize, http, step
+
+@cactuize(workflow=True, triggers=[http("POST", "/")])
+def buy(order_id: str, amount: int):
+    payment = step.call("charge", {"id": order_id}, retries=3)
+    if amount > 1000:
+        step.wait_for("approval", timeout="3d")
+    try:
+        step.call("ship", {"id": order_id})
+    except StepError:
+        step.call("refund", {"payment": payment["id"]})
+```
+
+A workflow can also be a file in `workflows/`, with conditions, waits and error handling. `cactus.send_event(run, "approval",
+{"by": "ada"})` ends one of its waits. The [platform's documentation](https://github.com/cactus-platform/cactus/blob/main/docs/workflows.md)
+describes them.

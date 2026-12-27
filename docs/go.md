@@ -54,7 +54,45 @@ func Get(ctx context.Context, in Item) (Item, error) { return in, nil }
 | `network` | `isolated`, `cactus` to call other functions and Cactus, or `full` for the internet as well | `isolated` |
 | `visibility` | who may call it: `public`, `project`, `private`, a pattern such as `shop/prod/*`, or a list | `public` |
 | `scopes` | what it may do on Cactus, such as `cactus.v1.project.list@*` | none |
+| `retries`, `on_success`, `on_error` | about Runs: how often to try again, and [where the result goes](#schedules-queues-and-workflows) | `3` for a queue or a webhook, else `0` |
+| `workflow` | `true` when the function asks for [steps](#schedules-queues-and-workflows) | `false` |
 | `id`, `renamed_from` | keep a function's history through a rename | |
+
+What starts the function can have lines of its own instead of `method` and `path`: `//cactus:http`,
+`//cactus:cron`, `//cactus:queue` and `//cactus:webhook`, as many as needed.
+
+### Controllers
+
+The methods of a type with a `//cactus:controller` comment are functions too, with common options. These
+are `Admin.List` and `Admin.Remove`, served at `/admin/List` and `/admin/Remove/{id}`:
+
+```go
+package admin
+
+import "context"
+
+type Person struct {
+	ID string `json:"id"`
+}
+
+//cactus:controller prefix=admin visibility=private memory=256Mi
+//cactus:attribute owner.team=core
+type Admin struct{}
+
+//cactus:function
+func (Admin) List(ctx context.Context) ([]Person, error) { return []Person{{ID: "ada"}}, nil }
+
+//cactus:function warm=1
+//cactus:http DELETE /{id}
+func (Admin) Remove(ctx context.Context, in Person) (string, error) { return in.ID, nil }
+```
+
+What a function says itself wins, and attributes are merged. `prefix` is the type's name in lower case by
+default. What is about one function, such as `path`, is an error on a type. Only methods with a
+`//cactus:function` comment are deployed. They may be in any file of the package.
+
+Every call gets a new, empty value of the type. Functions share no memory, not even those of one type, so
+keep clients in package variables.
 
 ## 3. Inputs
 
@@ -172,20 +210,24 @@ They are ordinary functions: call them from a `_test.go` file. Use `net/http/htt
 
 ## 11. Limits and error codes
 
-`auth`, controllers, middlewares for decoded input and several routes on one function are not
-available in Go yet. `isolation` is accepted and has no effect yet.
+`auth` and middlewares for decoded input are not available in Go yet, and neither is `chain`: use a file in
+`workflows/`. `isolation` is accepted and has no effect yet.
 
 | Code | Problem | Fix |
 |---|---|---|
 | `GO001` | syntax error | fix the line given |
 | `GO002` | the function is in package `main` | move it to another package |
 | `GO003` | it is in an `internal` package the build cannot import | move it |
-| `GO004` | it is a method | declare a function that calls it |
+| `GO004` | it is a method of a type that is not declared | put `//cactus:controller` above the type |
 | `GO005` | it is not exported | capitalise its name |
 | `GO006` | it is generic | declare one function per type |
 | `GO007` | unsupported signature | see sections 3 and 5 |
 | `GO008` | two functions have the same name, ignoring case | rename one |
-| `GO009` | unknown or invalid option | check the table above |
+| `GO009` | unknown or invalid option or trigger | check the table above |
+| `GO010` | an attribute is not `path=value`, or has two values | see [attributes](#attributes) |
+| `GO011` | the signature does not fit a WebSocket | see [WebSockets](#websockets) |
+| `GO012` | a `//cactus:` comment that declares nothing | put it right above the function or type |
+| `GO013` | a controller without functions (a warning) | put `//cactus:function` above its methods |
 
 ## Sending events and other streams
 
@@ -365,3 +407,116 @@ func Count(ctx context.Context, in Text) (Counts, error) {
 	return Counts{Words: len(strings.Fields(in.Text))}, nil
 }
 ```
+
+## Schedules, queues and workflows
+
+```go
+package shop
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	cactuskit "github.com/qerdinger/cactuskit/go"
+)
+
+type Mail struct {
+	To string `json:"to"`
+}
+
+//cactus:function
+//cactus:cron 0 3 * * * Europe/Paris
+func Clean(ctx context.Context) (any, error) { return nil, nil }
+
+//cactus:function retries=5 on_error=queue:alerts,Refund
+//cactus:queue mail
+func Send(ctx context.Context, in Mail) (any, error) {
+	run, _ := cactuskit.CurrentRun(ctx)
+	fmt.Println("mail to", in.To, "attempt", run.Attempt)
+	return nil, nil
+}
+
+//cactus:function network=cactus
+//cactus:http POST /
+func Order(ctx context.Context, in Mail) (string, error) {
+	return cactuskit.Enqueue(ctx, "mail", in, time.Minute)
+}
+```
+
+Nobody waits for these: each is a Run, which Cactus tries again when it fails. `CurrentRun` tells a function which
+one it works for. `on_success` and `on_error` name functions, and queues as `queue:name`.
+
+A webhook starts a function too. Another service, such as GitHub, calls `POST /<function>` of an environment, and Cactus
+checks its signature with the secret in the environment variable that you name:
+
+```go
+package app
+
+import "context"
+
+type Push struct {
+	Event    string `json:"event"`
+	Delivery string `json:"delivery"`
+	Payload  struct {
+		Ref string `json:"ref"`
+	} `json:"payload"`
+}
+
+//cactus:function
+//cactus:webhook github GITHUB_SECRET
+func OnPush(ctx context.Context, in Push) (any, error) { return nil, nil }
+```
+
+The first word is `github`, `stripe`, or `standard` for services that follow
+[Standard Webhooks](https://www.standardwebhooks.com). A path may come last, `/` by default.
+
+With `workflow=true` a function is a workflow itself. It runs again from the top after every step, so it must ask
+for the same steps each time, and do everything else in functions that it calls. Such a project needs the module:
+`go get github.com/qerdinger/cactuskit/go`.
+
+```go
+package shop
+
+import (
+	"context"
+	"time"
+
+	"github.com/qerdinger/cactuskit/go/step"
+)
+
+type Purchase struct {
+	ID     string `json:"id"`
+	Amount int    `json:"amount"`
+}
+
+type Payment struct {
+	ID string `json:"id"`
+}
+
+//cactus:function workflow=true
+func Buy(ctx context.Context, in Purchase) (Payment, error) {
+	var payment Payment
+	if err := step.Call(ctx, "Charge", in, &payment, step.Retries(3)); err != nil {
+		return payment, err
+	}
+	if in.Amount > 1000 {
+		if err := step.WaitFor(ctx, "approval", nil, step.Timeout(72*time.Hour)); err != nil {
+			return payment, err
+		}
+	}
+	if err := step.Call(ctx, "Ship", in, nil); err != nil {
+		return payment, step.Call(ctx, "Refund", payment, nil)
+	}
+	return payment, nil
+}
+```
+
+- `step.Start` begins a step without waiting for it, so several run at the same time.
+- A step that has no result yet ends the goroutine it is in. Deferred calls still run.
+- When the function returns a `*step.Error`, or an error that wraps one, the workflow has failed for good. After another
+  error it is tried again.
+
+A workflow can also be a file in `workflows/`, with conditions, waits and error handling. `cactuskit.SendEvent(ctx, run,
+"approval", data)` ends one of its waits. The [platform's documentation](https://github.com/cactus-platform/cactus/blob/main/docs/workflows.md)
+describes them.

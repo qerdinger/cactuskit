@@ -50,6 +50,15 @@ test("open WebSockets are reached by their id", async () => {
   assert.equal((seen.pop() as string[])[0], "/connections/c1?code=4001&reason=a+b");
 });
 
+test("work goes in queues, and events to workflows", async () => {
+  await cactus.enqueue("mail", { to: "ada" }, { delay: 5 });
+  assert.deepEqual(seen.pop(), ["/runs", "cactp_x", '{"queue":"mail","input":{"to":"ada"},"delay":5}']);
+  await cactus.sendEvent("r/1", "approval", true);
+  assert.deepEqual(seen.pop(), ["/runs/r%2F1/events/approval", "cactp_x", "true"]);
+  await cactus.sendEvent("r1", "approval");
+  assert.equal((seen.pop() as string[])[2], "null");
+});
+
 test("errors have a status and a code", async () => {
   await assert.rejects(cactus.call("shop/prod/broken"), (e: unknown) => {
     assert.ok(e instanceof CactusError);

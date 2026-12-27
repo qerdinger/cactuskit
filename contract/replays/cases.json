@@ -1,0 +1,71 @@
+[
+  {
+    "name": "order",
+    "source": "p = call(charge, {id}, retries 3); wait_for(approval, 3 days); try call(ship, {payment: p.id}); on a step error e: call(refund, {why: e.code}); return p.id",
+    "rounds": [
+      {"steps": [], "reply": {"suspended": true, "steps": [{"name": "charge", "kind": "call", "target": "charge", "input": {"id": "o1"}, "retries": 3}]}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "running"}], "reply": {"suspended": true, "steps": []}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {"id": "p1"}}],
+       "reply": {"suspended": true, "steps": [{"name": "approval", "kind": "wait", "target": "approval", "timeout": 259200}]}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {"id": "p1"}},
+                 {"name": "approval", "kind": "wait", "target": "approval", "state": "succeeded"}],
+       "reply": {"suspended": true, "steps": [{"name": "ship", "kind": "call", "target": "ship", "input": {"payment": "p1"}}]}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {"id": "p1"}},
+                 {"name": "approval", "kind": "wait", "target": "approval", "state": "succeeded"},
+                 {"name": "ship", "kind": "call", "target": "ship", "state": "failed", "error": {"code": "handler_error", "message": "no"}}],
+       "reply": {"suspended": true, "steps": [{"name": "refund", "kind": "call", "target": "refund", "input": {"why": "handler_error"}}]}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {"id": "p1"}},
+                 {"name": "approval", "kind": "wait", "target": "approval", "state": "succeeded"},
+                 {"name": "ship", "kind": "call", "target": "ship", "state": "failed", "error": {"code": "handler_error", "message": "no"}},
+                 {"name": "refund", "kind": "call", "target": "refund", "state": "succeeded"}],
+       "reply": {"status": 200, "payload": "p1"}},
+      {"steps": [{"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {"id": "p1"}},
+                 {"name": "approval", "kind": "wait", "target": "approval", "state": "failed", "error": {"code": "wait_timeout", "message": "late"}}],
+       "reply": {"status": 500, "final": true, "error": {"code": "wait_timeout", "message": "step approval: late"}}}
+    ]
+  },
+  {
+    "name": "together",
+    "source": "a = start(resize, {n: 1}); b = start(resize, {n: 2}); sleep(1 hour); return [result of a, result of b]",
+    "rounds": [
+      {"steps": [], "reply": {"suspended": true, "steps": [
+        {"name": "resize", "kind": "call", "target": "resize", "input": {"n": 1}},
+        {"name": "resize_2", "kind": "call", "target": "resize", "input": {"n": 2}},
+        {"name": "sleep", "kind": "sleep", "target": "", "timeout": 3600}]}},
+      {"steps": [{"name": "resize", "kind": "call", "target": "resize", "state": "running"},
+                 {"name": "resize_2", "kind": "call", "target": "resize", "state": "succeeded", "result": 2},
+                 {"name": "sleep", "kind": "sleep", "state": "succeeded"}], "reply": {"suspended": true, "steps": []}},
+      {"steps": [{"name": "resize", "kind": "call", "target": "resize", "state": "succeeded", "result": 1},
+                 {"name": "resize_2", "kind": "call", "target": "resize", "state": "succeeded", "result": 2},
+                 {"name": "sleep", "kind": "sleep", "state": "succeeded"}], "reply": {"status": 200, "payload": [1, 2]}}
+    ]
+  },
+  {
+    "name": "forgotten",
+    "source": "start(audit); return \"ok\"",
+    "rounds": [
+      {"steps": [], "reply": {"suspended": true, "steps": [{"name": "audit", "kind": "call", "target": "audit", "input": {}}]}},
+      {"steps": [{"name": "audit", "kind": "call", "target": "audit", "state": "running"}], "reply": {"suspended": true, "steps": []}},
+      {"steps": [{"name": "audit", "kind": "call", "target": "audit", "state": "succeeded"}], "reply": {"status": 200, "payload": "ok"}},
+      {"steps": [{"name": "audit", "kind": "call", "target": "audit", "state": "failed", "error": {"code": "handler_error", "message": "no"}}],
+       "reply": {"status": 500, "final": true, "error": {"code": "handler_error", "message": "step audit: no"}}}
+    ]
+  },
+  {
+    "name": "stubborn",
+    "source": "try call(a), and ignore every error the language can ignore; return \"done\"",
+    "rounds": [
+      {"steps": [], "reply": {"suspended": true, "steps": [{"name": "a", "kind": "call", "target": "a", "input": {}}]}},
+      {"steps": [{"name": "a", "kind": "call", "target": "a", "state": "failed", "error": {"code": "x", "message": "y"}}], "reply": {"status": 200, "payload": "done"}}
+    ]
+  },
+  {
+    "name": "changed",
+    "source": "call(b); return \"done\"",
+    "rounds": [
+      {"steps": [{"name": "a", "kind": "call", "target": "a", "state": "succeeded"}], "reply": {"status": 500, "final": true, "error": {"code": "replay_mismatch"}}},
+      {"steps": [{"name": "b", "kind": "wait", "target": "b", "state": "succeeded"}], "reply": {"status": 500, "final": true, "error": {"code": "replay_mismatch"}}},
+      {"steps": [{"name": "b", "kind": "call", "target": "b", "state": "succeeded"}, {"name": "c", "kind": "sleep", "state": "running"}], "reply": {"status": 500, "final": true, "error": {"code": "replay_mismatch"}}}
+    ]
+  }
+]

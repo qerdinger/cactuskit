@@ -1,0 +1,16 @@
+{
+  "description": "A schedule starts a function, in UTC unless it names a time zone.",
+  "runs": true,
+  "options": {
+    "triggers": [
+      {"cron": ["0 3 * * *"]},
+      {"cron": ["30 8 * * 1-5", "Europe/Paris"]}
+    ]
+  },
+  "neutral": {
+    "entries": [
+      {"kind": "cron", "params": {"schedule": "0 3 * * *"}},
+      {"kind": "cron", "params": {"schedule": "30 8 * * 1-5", "timezone": "Europe/Paris"}}
+    ]
+  }
+}
