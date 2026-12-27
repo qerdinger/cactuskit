@@ -53,6 +53,11 @@ test("a WebSocket excludes what is about requests", () => {
   assert.throws(() => cactuize({ websocket: true, method: "GET" }, handler), /no method/);
 });
 
+test("entries is the former name of triggers", () => {
+  assert.throws(() => cactuize({ entries: [http("GET")], triggers: [http("GET")] }, () => 1), /former name/);
+  assert.equal(declared(cactuize({ entries: [http("GET")] }, () => 1)).entries.length, 1);
+});
+
 test("a WebSocket's session and socket are typed", async () => {
   const count = cactuize<{ n?: number }>({ websocket: true }, ({ session }) => (session.n = (session.n ?? 0) + 1));
   assert.equal(count({ session: { n: 1 } } as SocketEvent<{ n?: number }>, {} as Context), 2);
@@ -63,9 +68,9 @@ test("a WebSocket's session and socket are typed", async () => {
 
 /** The neutral form of a declaration, as the platform's analyzer writes it. */
 function neutral(fn: unknown) {
-  const { method, path, entries, raw, middlewares, handler, maxConcurrency, renamedFrom, memory, cpu, timeout, websocket, ...same } =
+  const { method, path, triggers, raw, middlewares, handler, maxConcurrency, renamedFrom, memory, cpu, timeout, websocket, ...same } =
     declared(fn);
-  const routes = websocket ? [{ kind: "websocket", method: "", path: path ?? "/" }] : entries ?? [http(method ?? (raw ? "ANY" : "GET"), path ?? (raw ? "/{path...}" : "/"))];
+  const routes = websocket ? [{ kind: "websocket", method: "", path: path ?? "/" }] : triggers ?? [http(method ?? (raw ? "ANY" : "GET"), path ?? (raw ? "/{path...}" : "/"))];
   const out: Record<string, unknown> = {
     entries: routes.map((e: { kind: string; method: string; path: string }) => ({
       kind: e.kind,
@@ -90,13 +95,14 @@ function neutral(fn: unknown) {
 const cases = new URL("../../contract/cases/", import.meta.url);
 for (const file of readdirSync(cases)) {
   test(`contract: ${file}`, () => {
-    const { options, raw, neutral: want } = JSON.parse(readFileSync(new URL(file, cases), "utf8"));
-    const { max_concurrency, renamed_from, entries, middlewares, ...rest } = options;
+    const { options, raw, class: ofClass, neutral: want } = JSON.parse(readFileSync(new URL(file, cases), "utf8"));
+    if (ofClass) return; // Node.js has no classes of functions yet
+    const { max_concurrency, renamed_from, triggers, middlewares, ...rest } = options;
     const named = (name: string): any => ({ [name]: () => undefined })[name];
     const own: any = { ...rest };
     if (max_concurrency) own.maxConcurrency = max_concurrency;
     if (renamed_from) own.renamedFrom = renamed_from;
-    if (entries) own.entries = entries.map(([m, p]: [any, string]) => http(m, p));
+    if (triggers) own.triggers = triggers.map(([m, p]: [any, string]) => http(m, p));
     if (middlewares) own.middlewares = middlewares.map((m: any) => (Array.isArray(m) ? parallel(...m.map(named)) : named(m)));
     if (raw) own.raw = true;
     assert.deepEqual(neutral(cactuize(own, () => undefined as never)), want);

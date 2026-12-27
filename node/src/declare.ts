@@ -48,8 +48,9 @@ export function cactuize(options: Options & { raw?: boolean; websocket?: boolean
     throw new TypeError("cactuize takes its options and a function: cactuize({}, () => ...)");
   }
   if (options.stateful && !options.websocket) throw new TypeError("stateful is for WebSockets: add websocket: true");
+  if (options.triggers && options.entries) throw new TypeError("entries is the former name of triggers: use only triggers");
   if (options.websocket) {
-    if (options.raw || options.method || options.entries) throw new TypeError("a WebSocket function has a path, and no method, entries or raw");
+    if (options.raw || options.method || options.triggers || options.entries) throw new TypeError("a WebSocket function has a path, and no method, triggers or raw");
     if (options.middlewares?.length) throw new TypeError("middlewares run around requests; a WebSocket function has none");
   }
   const features = { middlewares: options.middlewares?.length, auth: options.auth, websocket: options.websocket };

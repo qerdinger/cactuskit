@@ -18,7 +18,9 @@ export interface Options {
   method?: Method;
   /** The path below the function's name, such as `/{id}`. `/` by default. */
   path?: string;
-  /** Several routes, instead of `method` and `path`. */
+  /** What starts the function: several routes, instead of `method` and `path`. */
+  triggers?: readonly HttpEntry[];
+  /** @deprecated The former name of `triggers`. */
   entries?: readonly HttpEntry[];
   /** Memory limit, such as `128Mi`. */
   memory?: string;

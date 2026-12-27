@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `triggers` says what starts a function. `entries` still works, and is deprecated.
+
 ## 0.3.0
 
 - `cache` keeps replies, and `vary` names the headers they depend on.

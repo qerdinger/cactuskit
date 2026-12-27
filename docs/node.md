@@ -37,7 +37,7 @@ export const create = cactuize({ method: "POST" }, (order: { product: string }) 
 
 export const item = cactuize(
   {
-    entries: [http("GET", "/{id}"), http("DELETE", "/{id}")],
+    triggers: [http("GET", "/{id}"), http("DELETE", "/{id}")],
     memory: "256Mi",
     cpu: "500m",
     timeout: "5s",
@@ -52,7 +52,7 @@ export const item = cactuize(
 | Option | Meaning | Default |
 |---|---|---|
 | `method`, `path` | the HTTP route | `GET`, `/` |
-| `entries` | several routes, instead of `method` and `path` | |
+| `triggers` | what starts it: several routes, instead of `method` and `path`. Formerly `entries` | |
 | `raw` | the handler takes the request itself | `false` |
 | `memory`, `cpu`, `timeout`, `maxConcurrency` | limits | platform limits, 30s |
 | `warm` | instances kept alive per environment, 16 at most | `0` |
