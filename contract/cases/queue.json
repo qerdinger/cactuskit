@@ -1,0 +1,16 @@
+{
+  "description": "A queue starts a function, which is tried again, and its result goes somewhere.",
+  "runs": true,
+  "options": {
+    "triggers": [{"queue": ["mail"]}],
+    "retries": 5,
+    "on_success": [{"function": "archive"}],
+    "on_error": [{"queue": "alerts"}, {"function": "refund"}]
+  },
+  "neutral": {
+    "entries": [{"kind": "queue", "params": {"name": "mail"}}],
+    "retries": 5,
+    "on_success": [{"kind": "function", "params": {"name": "archive"}}],
+    "on_error": [{"kind": "queue", "params": {"name": "alerts"}}, {"kind": "function", "params": {"name": "refund"}}]
+  }
+}

@@ -95,8 +95,8 @@ function neutral(fn: unknown) {
 const cases = new URL("../../contract/cases/", import.meta.url);
 for (const file of readdirSync(cases)) {
   test(`contract: ${file}`, () => {
-    const { options, raw, class: ofClass, neutral: want } = JSON.parse(readFileSync(new URL(file, cases), "utf8"));
-    if (ofClass) return; // Node.js has no classes of functions yet
+    const { options, raw, runs, class: ofClass, neutral: want } = JSON.parse(readFileSync(new URL(file, cases), "utf8"));
+    if (ofClass || runs) return; // Node.js has neither classes of functions nor Runs yet
     const { max_concurrency, renamed_from, triggers, middlewares, ...rest } = options;
     const named = (name: string): any => ({ [name]: () => undefined })[name];
     const own: any = { ...rest };

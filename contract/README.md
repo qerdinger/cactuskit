@@ -63,6 +63,9 @@ It also has helpers to list, write to and close the open WebSockets of the calle
 environment: `GET /connections?function=`, `POST /connections/{id}` with `{"text"}` or `{"data"}` (base64),
 and `DELETE /connections/{id}?code=&reason=`.
 
+It has one more to put work in a queue of the same project and environment: `POST /runs` with `{"queue", "input",
+"delay"}`, the delay in seconds. The answer is `{"id"}`, that of the Run.
+
 - The address is in `CACTUS_API`, which functions have with `network` `cactus` or `full`.
 - The proof of who calls is the event's `identity`, sent as `X-Cactus-Token`. It is only valid for the
   current call. The shim hands it to the library, not to the handler: in
@@ -74,8 +77,23 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 - **`triggers`**: a list of what starts the function, instead of `method` and `path`. `entries` is its
   former name, and still accepted; both together are an error.
+- **Queued triggers** start a function without anyone waiting. Each occurrence is a *Run*, which lasts until it
+  succeeds or finally fails:
+  - `cron(schedule, timezone)`: five fields or `@daily` and the like, in UTC unless a time zone is named. The
+    function has no required argument. A schedule does not overlap with itself, and runs once after a downtime.
+  - `queue(name)`: the function takes what was put in the queue of its environment. A queue has one function.
+  - `retries`: how often a Run is tried again after an error: 3 by default for a queue, 0 otherwise. The waits
+    grow from 10 seconds to an hour. A 429 or 503 means busy, and is not counted.
+  - `on_success`, `on_error`: a list of queues and functions of the same environment that get the result. On
+    success the input is the result, or `{"result": ...}` when it is no object. On error it is
+    `{"error": {"code", "message"}, "function", "run", "input"}`.
+  - A function without a request trigger is `private` by default. `auth` is about requests and does not run.
+    Middlewares are refused.
+  - **At least once**: after a crash a Run may be tried again, with the same id. A function that must not do
+    something twice records the id.
 - **Controllers**: a class of functions, declared with the same word as a function. `prefix` is where they
-  are served. `visibility`, `scopes`, `auth`, `resources`, `network` and `warm` are defaults, and a
+  are served. `visibility`, `scopes`, `auth`, `resources`, `network`, `warm`, `retries`, `on_success` and
+  `on_error` are defaults, and a
   value of the method wins. Middlewares of the class run first. Attributes are merged. An option that is
   about one function, such as `triggers`, is an error on a class, and `prefix` on a function.
   - Only decorated methods are deployed, and one that is out of reach is reported, not skipped.
@@ -91,8 +109,7 @@ and `DELETE /connections/{id}?code=&reason=`.
 
 ## Reserved: named, not available yet
 
-The triggers `graphql`, `cli`, `kafka`, `cron`, `grpc`, `webhook` and `queue`, and `on_error`: a deploy with
-one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
+The triggers `graphql`, `cli`, `kafka`, `grpc` and `webhook`: a deploy with one of them fails. `isolation`, `optimize`, `network: scoped`, `debug`, `env` and `secrets` are ignored.
 New libraries offer none of them. One leaves this list when the platform
 implements it and `cases/` covers it.
 
@@ -143,6 +160,15 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
   -> {"id": "1", "close": {"code": 1000, "reason": ""}}      once the client left
   ```
 
+- A Run gets `"entry"`: `cron`, `queue`, or `function` when it is a destination or was started by hand. `payload` is
+  the input, `{}` for `cron`. There is no `http`, and neither `auth` nor middlewares run. `run` tells about it,
+  and the library hands it to the function:
+
+  ```
+  -> {"id": "1", "entry": "queue", "payload": {...}, "run": {"id": "...", "attempt": 1, "queue": "mail"}}
+  -> {"id": "2", "entry": "cron", "payload": {}, "run": {"id": "...", "attempt": 1, "scheduled_at": "2026-06-01T03:00:00Z"}}
+  ```
+
 - `max_response` in an event is the largest response, in bytes, that is not sent in parts.
 - An error is `{"code", "message", "stack"}`, with the stack in debug mode only.
 - After a call's last log line and before its reply, the shim writes `\x1fcactus-done <id>` to
@@ -154,7 +180,7 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
 `cases/*.json` pair a declaration with its neutral form. Every library that declares functions turns
 `options` into `neutral`; `raw` says the handler takes the request. In `middlewares`, a nested list
 is a parallel group. Empty fields are left out. With `class` the options are those of a class; languages
-without classes of functions skip the case.
+without classes of functions skip the case. With `runs` it is about Runs; languages that do not have them yet skip it.
 
 ## Versions
 
