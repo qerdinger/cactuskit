@@ -3,10 +3,13 @@ import json
 import pathlib
 import unittest
 
-from cactuskit import ApiMethod, ApiProtocol, Request, Resources, cactuize, http, parallel, websocket
+from cactuskit import (ApiMethod, ApiProtocol, Request, Resources, cactuize, cron, function, http, parallel, queue,
+                       websocket)
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
-SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful")
+SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful",
+        "retries")
+BUILDERS = {"cron": cron, "queue": queue, "function": function}
 LIMITS = ("cpu", "memory", "timeout", "max_concurrency")
 
 
@@ -17,17 +20,27 @@ def middleware(name):
     return fn
 
 
+def trigger(t):
+    if isinstance(t, list):
+        return http(*t)
+    (kind, args), = t.items()
+    return BUILDERS[kind](*(args if isinstance(args, list) else [args]))
+
+
 def declare(options, raw, of_a_class=False):
     kwargs = {k: options[k] for k in SAME if k in options}
     limits = {k: options[k] for k in LIMITS if k in options}
     if limits:
         kwargs["resources"] = Resources(**limits)
+    for option in ("on_success", "on_error"):
+        if option in options:
+            kwargs[option] = [trigger(d) for d in options[option]]
     if "websocket" in options:
         kwargs["protocol"] = ApiProtocol.WS
         if "path" in options:
             kwargs["triggers"] = [websocket(options["path"])]
     elif "triggers" in options:
-        kwargs["triggers"] = [http(*e) for e in options["triggers"]]
+        kwargs["triggers"] = [trigger(t) for t in options["triggers"]]
     elif "path" in options:
         kwargs["triggers"] = [http(options["method"], options["path"])]
     elif "method" in options:

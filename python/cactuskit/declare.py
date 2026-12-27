@@ -43,12 +43,13 @@ def _ref(x) -> str:
 
 
 # Accepted, recorded, and not acted on by the platform yet.
-_RESERVED = ("on_error", "isolation", "optimize", "debug", "env", "secrets")
+_RESERVED = ("isolation", "optimize", "debug", "env", "secrets")
 # Recorded once, and never acted on.
 _REMOVED = ("exits", "then", "pre", "post")
 # What a class can say for its methods. The others are about one function.
 _OF_A_CLASS = ("prefix", "auth", "middlewares", "resources", "warm", "isolation", "network", "optimize", "visibility",
-               "scopes", "attributes")
+               "scopes", "attributes", "retries", "on_success", "on_error")
+_WORKING = ("http", "websocket", "cron", "queue")
 
 
 def _refuse_removed(options):
@@ -60,13 +61,31 @@ def _refuse_removed(options):
 
 def _warn_reserved(triggers=None, network=None, **options):
     unused = [k for k in _RESERVED if options.get(k)]
-    unused += [f"{b.kind} triggers" for b in triggers or [] if b.kind not in ("http", "websocket")]
+    unused += [f"{b.kind} triggers" for b in triggers or [] if b.kind not in _WORKING]
     if _network(network) is not None and _network(network)["mode"] == "scoped":
         unused.append("network scoped")
     if unused:
         # FutureWarning, unlike DeprecationWarning, is shown by default.
         warnings.warn(f"cactuize: {', '.join(unused)}: not available on the platform yet, ignored",
                       FutureWarning, stacklevel=3)
+
+
+def _destinations(option, given):
+    """The queues and functions of ``on_success`` or ``on_error``. A function may be given as itself, or by its name."""
+    if given is None:
+        return []
+    out = []
+    for d in [given] if isinstance(given, (str, Binding)) or callable(given) else given:
+        d = d if isinstance(d, Binding) else Binding("function", {"name": _ref(d)})
+        if d.kind not in ("queue", "function"):
+            raise TypeError(f"{option}= takes queues and functions, not {d.kind}")
+        out.append(d.to_dict())
+    return out
+
+
+def _check_retries(retries):
+    if retries is not None and (not isinstance(retries, int) or isinstance(retries, bool) or retries < 0):
+        raise TypeError("retries= is how often to try again: 0 or more")
 
 
 def _listed(x):
@@ -101,6 +120,8 @@ def cactuize(
     triggers=None,
     entries=None,
     prefix=None,
+    retries=None,
+    on_success=None,
     on_error=None,
     middlewares=None,
     resources: Resources = None,
@@ -129,7 +150,8 @@ def cactuize(
     short for a single HTTP trigger on the path "/". ``entries`` is the former name of ``triggers``.
 
     On a class, the options are what its decorated methods inherit: ``visibility``, ``scopes``,
-    ``auth``, ``resources``, ``network`` and ``warm`` are defaults, and a value of the method wins.
+    ``auth``, ``resources``, ``network``, ``warm``, ``retries``, ``on_success`` and ``on_error`` are
+    defaults, and a value of the method wins.
     ``middlewares`` of the class run first, and ``attributes`` are merged. ``prefix`` is where its
     functions are served, by default the name of the class. Only decorated methods are deployed.
 
@@ -142,6 +164,12 @@ def cactuize(
     "private", a pattern of functions such as "shop/prod/*", or a list. ``scopes``
     are what it may do on Cactus, such as "cactus.v1.project.list@*".
     ``attributes`` are marks for other projects, which Cactus does not interpret.
+
+    ``cron("0 3 * * *")`` and ``queue("mail")`` start the function without anyone waiting: that
+    is a Run. ``retries`` is how often it is tried again after an error, by default 3 for a queue
+    and 0 for a schedule. ``on_success`` and ``on_error`` are queues or functions that get the
+    result. A Run may happen twice after a crash: ``current_run().id`` stays the same. Neither
+    ``auth`` nor middlewares run for it, and the function is "private" unless it says otherwise.
 
     A function that yields sends an event stream: every value is one event.
 
@@ -163,8 +191,16 @@ def cactuize(
         triggers = entries
     if triggers is not None and not triggers:
         raise TypeError("triggers= is empty: nothing would start the function")
-    _warn_reserved(triggers=triggers, on_error=on_error, isolation=isolation, network=network,
+    _warn_reserved(triggers=triggers, isolation=isolation, network=network,
                    optimize=optimize, debug=debug, env=env, secrets=secrets)
+
+    _check_retries(retries)
+    succeeded, failed = _destinations("on_success", on_success), _destinations("on_error", on_error)
+    queued = [b.kind for b in triggers or [] if b.kind in ("cron", "queue")]
+    if queued:
+        if middlewares:
+            raise TypeError(f"middlewares run around requests, and would not run for a {queued[0]} trigger")
+        require_shim("runs")
 
     socket = protocol is ApiProtocol.WS or any(b.kind == "websocket" for b in triggers or [])
     if stateful and not socket:
@@ -186,6 +222,8 @@ def cactuize(
             raise TypeError("a WebSocket function takes one argument: a "
                             + ("Socket" if stateful else "SocketEvent"))
         raw = _takes_request(sig)
+        if raw and queued:
+            raise TypeError(f"a {queued[0]} trigger has no Request to give")
         verb = method or (ApiMethod.ANY if raw else ApiMethod.GET)
         has_var_keyword = any(
             param.kind == inspect.Parameter.VAR_KEYWORD
@@ -284,7 +322,9 @@ def cactuize(
             "middleware": middleware is not None,
             "spec": {
                 "entries": [b.to_dict() for b in entry_list],
-                "on_error": [b.to_dict() for b in (on_error or [])],
+                "retries": retries,
+                "on_success": succeeded,
+                "on_error": failed,
                 "middlewares": _refs(flatten(middlewares)),
                 "resources": resources.to_dict() if resources else None,
                 "concurrency": concurrency,
@@ -317,6 +357,7 @@ def _declare_class(cls, given):
     if unfit:
         raise TypeError(f"{', '.join(unfit)}: for the methods of a class, not for the class")
     get = given.get
+    _check_retries(get("retries"))
     chain = declared(get("middlewares"))
     if chain:
         require_shim("middlewares")
@@ -344,6 +385,9 @@ def _declare_class(cls, given):
         "visibility": _listed(get("visibility")),
         "scopes": _listed(get("scopes")),
         "attributes": dict(get("attributes")) if get("attributes") else None,
+        "retries": get("retries"),
+        "on_success": _destinations("on_success", get("on_success")),
+        "on_error": _destinations("on_error", get("on_error")),
     }
     return cls
 
