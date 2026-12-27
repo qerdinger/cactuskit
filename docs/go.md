@@ -451,6 +451,10 @@ A webhook starts a function too. Another service, such as GitHub, calls `POST /<
 checks its signature with the secret in the environment variable that you name:
 
 ```go
+package app
+
+import "context"
+
 type Push struct {
 	Event    string `json:"event"`
 	Delivery string `json:"delivery"`

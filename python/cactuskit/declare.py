@@ -369,7 +369,7 @@ def cactuize(
 
 def _declare_class(cls, given):
     """What ``cactuize`` does to a class. given are the options that have a value."""
-    unfit = [k for k, v in given.items() if k not in _OF_A_CLASS and v is not False and v is not ApiProtocol.HTTP]
+    unfit = sorted(k for k, v in given.items() if k not in _OF_A_CLASS and v is not False and v is not ApiProtocol.HTTP)
     if unfit:
         raise TypeError(f"{', '.join(unfit)}: for the methods of a class, not for the class")
     get = given.get

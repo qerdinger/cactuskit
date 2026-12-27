@@ -136,7 +136,7 @@ class CactuizeTest(unittest.TestCase):
         self.assertEqual(Admin().get(id=1).get_payload(), 1)
 
     def test_options_on_the_wrong_side(self):
-        with self.assertRaisesRegex(TypeError, "triggers, cache: for the methods"):
+        with self.assertRaisesRegex(TypeError, "cache, triggers: for the methods"):
             cactuize(triggers=[http("GET")], cache="5m")(type("A", (), {}))
         with self.assertRaisesRegex(TypeError, "prefix= is for classes"):
             cactuize(prefix="a")(lambda: 1)
