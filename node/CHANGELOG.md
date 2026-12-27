@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `triggers` says what starts a function. `entries` still works, and is deprecated.
 - `cactuize(options, { ... })` declares a group of functions with common options and a `prefix`.
