@@ -34,7 +34,7 @@ from .step import StepError
 from .web import Request, Response, ServerEvent, context, events
 from .workflows import Chain, chain
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 __all__ = [
     "ApiMethod", "ApiProtocol", "Binding", "CactusEncoder", "CactusError", "CactusResponse", "Chain",
