@@ -100,6 +100,17 @@ JSON as its body.
   before, and after a group an object with the result of each. The result of the last is that of the workflow.
   A chain is deployed under the name it is assigned to. It has triggers, `visibility`, `on_success`, `on_error`, `id`
   and `renamed_from`, and is started like a function: a request is answered with a 202 and `{"run"}`.
+- **`workflow`**: the function is a workflow itself, and asks for steps while it runs: call a function, start one
+  without waiting for it, wait for an event, sleep. It stops when it needs a result that is not there yet, and later runs
+  again from the top. Its default method is `POST`, and `auth`, middlewares, `cache`, raw requests and WebSockets are
+  errors. `replays/` has cases.
+  - A step has a name: one that is given, or its function or event with `_` for what is no letter or digit, or `sleep`. When
+    it is taken, `_2`, `_3` and so on follow.
+  - A failed step is an error of its own kind in the language. When nobody catches it, the workflow fails for good.
+  - What stops the function does not look like an error to user code, as far as the language allows. Whether it
+    stopped is a flag, so that code which hides the signal changes nothing. After that no step is asked for.
+  - The workflow ends after all steps that it began. A failure that nobody looked at counts then.
+  - It must ask for every step again that it asked for before, with the same kind and target, or it fails with `replay_mismatch`.
 - **Controllers**: a class of functions, declared with the same word as a function. `prefix` is where they
   are served. `visibility`, `scopes`, `auth`, `resources`, `network`, `warm`, `retries`, `on_success` and
   `on_error` are defaults, and a
@@ -169,13 +180,26 @@ Newline-delimited JSON on standard input and output. Logs go to standard error.
   -> {"id": "1", "close": {"code": 1000, "reason": ""}}      once the client left
   ```
 
-- A Run gets `"entry"`: `cron`, `queue`, or `function` when it is a destination or was started by hand. `payload` is
+- A Run gets `"entry"`: `cron`, `queue`, `step` when a workflow calls it, or `function` when it is a destination or was started by hand. `payload` is
   the input, `{}` for `cron`. There is no `http`, and neither `auth` nor middlewares run. `run` tells about it,
   and the library hands it to the function:
 
   ```
   -> {"id": "1", "entry": "queue", "payload": {...}, "run": {"id": "...", "attempt": 1, "queue": "mail"}}
   -> {"id": "2", "entry": "cron", "payload": {}, "run": {"id": "...", "attempt": 1, "scheduled_at": "2026-06-01T03:00:00Z"}}
+  ```
+
+- A workflow in code also gets `workflow`, with its steps so far in the order they began. `state` is `running`, `succeeded` or `failed`.
+  It answers with `suspended` and the new steps when it stopped, even if there are none. `final` says that trying again changes nothing:
+
+  ```
+  -> {"id": "1", "entry": "function", "payload": {...}, "run": {...}, "workflow": {"steps": [
+      {"name": "charge", "kind": "call", "target": "charge", "state": "succeeded", "result": {...}},
+      {"name": "approval", "kind": "wait", "target": "approval", "state": "failed", "error": {"code", "message"}}]}}
+  <- {"id": "1", "status": 200, "payload": null, "suspended": true, "steps": [
+      {"name": "ship", "kind": "call", "target": "ship", "input": {...}, "retries": 3},
+      {"name": "ok", "kind": "wait", "target": "ok", "timeout": 3600}, {"name": "sleep", "kind": "sleep", "timeout": 60}]}
+  <- {"id": "1", "status": 500, "payload": null, "final": true, "error": {"code": "replay_mismatch", "message": "..."}}
   ```
 
 - `max_response` in an event is the largest response, in bytes, that is not sent in parts.

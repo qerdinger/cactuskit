@@ -356,6 +356,23 @@ process = chain("validate", "charge", parallel("send_receipt", "update_stock"), 
 Nobody waits for these: each is a Run, which Cactus tries again when it fails. `current_run()` tells a function
 which one it works for. In a chain, every function gets the result of the one before as its input.
 
-A workflow with conditions, waits and error handling is a file in `workflows/`. `cactus.send_event(run, "approval",
+With `workflow=True` a function is a workflow itself. It runs again from the top after every step, so it must ask
+for the same steps each time, and do everything else in functions that it calls:
+
+```python
+from cactuskit import StepError, cactuize, http, step
+
+@cactuize(workflow=True, triggers=[http("POST", "/")])
+def buy(order_id: str, amount: int):
+    payment = step.call("charge", {"id": order_id}, retries=3)
+    if amount > 1000:
+        step.wait_for("approval", timeout="3d")
+    try:
+        step.call("ship", {"id": order_id})
+    except StepError:
+        step.call("refund", {"payment": payment["id"]})
+```
+
+A workflow can also be a file in `workflows/`, with conditions, waits and error handling. `cactus.send_event(run, "approval",
 {"by": "ada"})` ends one of its waits. The [platform's documentation](https://github.com/cactus-platform/cactus/blob/main/docs/workflows.md)
 describes them.
