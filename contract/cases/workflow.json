@@ -1,0 +1,13 @@
+{
+  "description": "A function that decides about the steps of a workflow while it runs.",
+  "runs": true,
+  "options": {
+    "workflow": true,
+    "retries": 1
+  },
+  "neutral": {
+    "entries": [{"kind": "http", "params": {"method": "POST", "path": "/"}}],
+    "retries": 1,
+    "workflow": {"code": true}
+  }
+}

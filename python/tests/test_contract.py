@@ -8,6 +8,7 @@ from cactuskit import (ApiMethod, ApiProtocol, Chain, Request, Resources, cactui
 
 CASES = pathlib.Path(__file__).parents[2] / "contract" / "cases"
 SAME = ("warm", "network", "id", "renamed_from", "visibility", "scopes", "attributes", "cache", "vary", "stateful",
+        "workflow",
         "retries")
 BUILDERS = {"cron": cron, "queue": queue, "function": function}
 LIMITS = ("cpu", "memory", "timeout", "max_concurrency")

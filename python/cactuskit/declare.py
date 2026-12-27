@@ -140,6 +140,7 @@ def cactuize(
     cache=None,
     vary=None,
     stateful=False,
+    workflow=False,
     id=None,
     renamed_from=None,
     **removed):
@@ -170,6 +171,10 @@ def cactuize(
     and 0 for a schedule. ``on_success`` and ``on_error`` are queues or functions that get the
     result. A Run may happen twice after a crash: ``current_run().id`` stays the same. Neither
     ``auth`` nor middlewares run for it, and the function is "private" unless it says otherwise.
+
+    ``workflow=True`` saves the progress of the function at every step, see ``cactuskit.step``. A
+    request that starts it gets the id of its Run right away, and "POST" is its default method.
+    After an error it is tried again 3 times by default, and goes on after the last step.
 
     A function that yields sends an event stream: every value is one event.
 
@@ -212,6 +217,14 @@ def cactuize(
             raise TypeError("middlewares run around requests; a WebSocket function has none")
         require_shim("websocket")
 
+    if workflow:
+        for option, value in (("auth", auth), ("middlewares", middlewares), ("cache", cache)):
+            if value:
+                raise TypeError(f"{option}= is about requests that wait for an answer, and nobody waits for a workflow")
+        if socket:
+            raise TypeError("a workflow takes an input, not a WebSocket")
+        require_shim("workflow")
+
     def decorator(func):
         if inspect.isclass(func):
             return _declare_class(func, given)
@@ -224,7 +237,9 @@ def cactuize(
         raw = _takes_request(sig)
         if raw and queued:
             raise TypeError(f"a {queued[0]} trigger has no Request to give")
-        verb = method or (ApiMethod.ANY if raw else ApiMethod.GET)
+        if workflow and (raw or inspect.isgeneratorfunction(func) or inspect.isasyncgenfunction(func)):
+            raise TypeError("a workflow takes an input and returns a result: no Request, and no yield")
+        verb = method or (ApiMethod.ANY if raw else ApiMethod.POST if workflow else ApiMethod.GET)
         has_var_keyword = any(
             param.kind == inspect.Parameter.VAR_KEYWORD
             for param in sig.parameters.values()
@@ -341,6 +356,7 @@ def cactuize(
                 "cache": cache,
                 "vary": _listed(vary),
                 "stateful": bool(stateful),
+                "workflow": {"code": True} if workflow else None,
                 "id": id,
                 "renamed_from": renamed_from,
             },
